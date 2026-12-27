@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use base64::prelude::{BASE64_STANDARD, Engine};
 use chrono::DateTime;
+use image::DynamicImage;
 use pinakin_app::activity::{self, Row};
 use pinakin_app::agents::{self, Agents};
 use pinakin_app::gallery::{self, Item};
@@ -16,7 +18,8 @@ use pinakin_app::shortcuts::{self, Bind, Compositor};
 use pinakin_app::status::StatusView;
 use pinakin_app::{Result, UiError, autostart, hiding, thumbs};
 use pinakin_core::captures::CaptureKind;
-use pinakin_core::{Area, Capture, Config, Display, Rect};
+use pinakin_core::geometry::PixelRect;
+use pinakin_core::{Area, Capture, Config, Display, ImageFormat, Rect, screenshot};
 use pinakin_daemon::audit;
 use pinakin_daemon::protocol::{
     ActiveRecording, Frozen, PrivateArgs, PrivateState, RecordArgs, Reply, Request, SavedRecording,
@@ -27,7 +30,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::daemon::unexpected;
-use crate::{AppState, desktop, live, lock};
+use crate::{AppState, desktop, live, lock, preview};
 
 type AppS<'a> = State<'a, AppState>;
 
@@ -85,12 +88,13 @@ pub async fn screenshot(app: AppHandle, display: Option<String>, region: Option<
 /// (O12, D91). The window comes back afterwards, also on errors, and a toast
 /// or a notification says what was saved (D116).
 pub async fn take_screenshot(app: &AppHandle, args: ScreenshotArgs) -> Result<Capture> {
+    preview::clear_the_screen(app).await;
     let window = desktop::main_window(app);
     let reply =
         hiding::without_window(window.as_ref(), hiding::SETTLE, daemon(app, Request::Screenshot(args)));
     let Reply::Screenshot(saved) = reply.await? else { return Err(unexpected()) };
     let detail = format!("{} · {}×{}", pinakin_app::contract_home(&saved.path), saved.width, saved.height);
-    desktop::announce_saved(app, "Screenshot saved", &detail, &saved.path).await;
+    desktop::announce_saved(app, "Screenshot saved", &detail, &saved.path);
     Ok(saved)
 }
 
@@ -101,6 +105,7 @@ fn keeps_in_tray(app: &AppHandle) -> bool {
 
 #[tauri::command]
 pub async fn record_start(app: AppHandle, display: Option<String>) -> Result<ActiveRecording> {
+    preview::close(&app);
     let args = RecordArgs { display, ..RecordArgs::default() };
     match daemon(&app, Request::RecordStart(args)).await? {
         Reply::RecordingStarted(r) => Ok(r),
@@ -111,7 +116,10 @@ pub async fn record_start(app: AppHandle, display: Option<String>) -> Result<Act
 #[tauri::command]
 pub async fn record_stop(app: AppHandle, id: Option<String>) -> Result<SavedRecording> {
     match daemon(&app, Request::RecordStop(StopArgs { id })).await? {
-        Reply::RecordingSaved(r) => Ok(r),
+        Reply::RecordingSaved(r) => {
+            desktop::announce_recording(&app, &r.path, r.duration_secs);
+            Ok(r)
+        }
         _ => Err(unexpected()),
     }
 }
@@ -246,6 +254,72 @@ pub async fn copy_image(app: AppHandle, path: PathBuf) -> Result<()> {
     desktop::copy_image(&app, &file).await
 }
 
+// ---------- Drawing on a screenshot (D121) ----------
+
+/// The screenshot at `path` with a drawing over it, cut to `crop`. `ink` is
+/// the drawing as the page's canvas gives it: a `data:` URL of a PNG.
+async fn drawn(
+    app: &AppHandle,
+    path: PathBuf,
+    ink: Option<String>,
+    crop: Option<PixelRect>,
+) -> Result<(PathBuf, DynamicImage)> {
+    let app = app.clone();
+    blocking(move || {
+        let file = gallery::owned(&path, &config(&app.state::<AppState>())?)?;
+        if gallery::kind(&file) != Some(CaptureKind::Screenshot) {
+            return Err(UiError::invalid("only screenshots can be drawn on"));
+        }
+        let ink = match ink.as_deref().map(|url| url.strip_prefix("data:image/png;base64,")) {
+            None => None,
+            Some(Some(data)) => Some(
+                BASE64_STANDARD.decode(data).map_err(|e| UiError::invalid(format!("the drawing: {e}")))?,
+            ),
+            Some(None) => return Err(UiError::invalid("the drawing isn't a PNG")),
+        };
+        let img = screenshot::draw_on(&file, ink.as_deref(), crop)?;
+        Ok((file, img))
+    })
+    .await
+}
+
+/// Saves the drawn-on screenshot as a new capture beside the original,
+/// which stays as it was.
+#[tauri::command]
+pub async fn save_drawing(
+    app: AppHandle,
+    path: PathBuf,
+    ink: Option<String>,
+    crop: Option<PixelRect>,
+) -> Result<Capture> {
+    let (file, img) = drawn(&app, path, ink, crop).await?;
+    blocking(move || {
+        let dir = file.parent().ok_or_else(|| UiError::invalid("the screenshot has no folder"))?;
+        let jpeg = file.extension().is_some_and(|e| e == ImageFormat::Jpeg.extension());
+        let format = if jpeg { ImageFormat::Jpeg } else { ImageFormat::Png };
+        Ok(screenshot::save_image(&img, dir, format)?)
+    })
+    .await
+}
+
+/// Copies the drawn-on screenshot without saving it.
+#[tauri::command]
+pub async fn copy_drawing(
+    app: AppHandle,
+    path: PathBuf,
+    ink: Option<String>,
+    crop: Option<PixelRect>,
+) -> Result<()> {
+    let (_, img) = drawn(&app, path, ink, crop).await?;
+    desktop::copy_pixels(&app, img).await
+}
+
+/// Makes the window small, or full again (D122).
+#[tauri::command]
+pub fn set_compact(app: AppHandle, compact: bool) {
+    desktop::set_compact(&app, compact);
+}
+
 #[tauri::command]
 pub async fn activity(app: AppHandle, limit: Option<usize>) -> Result<Vec<Row>> {
     let limit = limit.unwrap_or(500).clamp(1, MAX_ACTIVITY);
@@ -342,6 +416,9 @@ pub struct NiriSetup {
     file: String,
     saved: bool,
     included: bool,
+    /// Whether niri puts the preview of a capture in the corner. A file
+    /// saved by an older Pinakin lacks the rule (D120).
+    previews: bool,
     include_line: String,
 }
 
@@ -380,6 +457,7 @@ pub fn shortcuts(state: AppS<'_>) -> Result<Shortcuts> {
             file: pinakin_app::contract_home(&file),
             saved: file.exists(),
             included,
+            previews: shortcuts::niri_places_preview(&config_path),
             include_line: format!("include \"{}\"", shortcuts::NIRI_FILE),
         });
     }
@@ -458,7 +536,7 @@ pub struct SelectView {
     image_height: u32,
     /// The overlay's monitor, in logical pixels, and its part of the image.
     display: Display,
-    view: pinakin_core::geometry::PixelRect,
+    view: PixelRect,
 }
 
 const OVERLAY: &str = "select";
@@ -512,6 +590,7 @@ pub async fn select_open(app: &AppHandle, mode: Mode) -> Result<()> {
     if lock(&state.status).private_mode {
         return Err(UiError::new("private_mode", "private mode is on, so Pinakin captures nothing"));
     }
+    preview::clear_the_screen(app).await;
     let main = desktop::main_window(app);
     let shown = main.as_ref().is_some_and(hiding::Window::is_shown);
     if let Some(w) = main.as_ref().filter(|_| shown) {
@@ -642,11 +721,17 @@ pub enum Selected {
 }
 
 /// Finishes the selection. `display` is the overlay's monitor; `drawn` is
-/// the area, or `None` for the whole monitor. An area that is too small
-/// leaves the overlay open, so the user can draw again.
+/// the area, or `None` for the whole monitor. `mode` is what the overlay's
+/// bar says, which may not be what it was opened for (D119). An area that is
+/// too small leaves the overlay open, so the user can draw again.
 #[tauri::command]
-pub async fn select_done(app: AppHandle, display: String, drawn: Option<Area>) -> Result<Selected> {
-    let (mode, id, area, region) = {
+pub async fn select_done(
+    app: AppHandle,
+    mode: Mode,
+    display: String,
+    drawn: Option<Area>,
+) -> Result<Selected> {
+    let (id, area, region) = {
         let state = app.state::<AppState>();
         let guard = lock(&state.selecting);
         let sel = guard.as_ref().ok_or_else(|| UiError::new("not_selecting", "no selection is open"))?;
@@ -663,11 +748,11 @@ pub async fn select_done(app: AppHandle, display: String, drawn: Option<Area>) -
             height: f64::from(d.logical.height),
         });
         // Recordings take whole logical pixels, and at least 32 of them.
-        let region = match sel.mode {
+        let region = match mode {
             Mode::Record => Some(select::region(d, drawn)?),
             Mode::Shot => None,
         };
-        (sel.mode, sel.frozen.id.clone(), area, region)
+        (sel.frozen.id.clone(), area, region)
     };
     let result = match mode {
         Mode::Shot => save_selection(&app, id, display, area).await,
@@ -705,8 +790,8 @@ pub async fn select_done(app: AppHandle, display: String, drawn: Option<Area>) -
     match &result {
         Ok(Selected::Shot(c)) => {
             let path = pinakin_app::contract_home(&c.path);
-            let detail = format!("{path} · {}×{}, copied to the clipboard", c.width, c.height);
-            desktop::announce_saved(&app, "Screenshot saved", &detail, &c.path).await;
+            let detail = format!("Copied to the clipboard · {}×{} · {path}", c.width, c.height);
+            desktop::announce_saved(&app, "Screenshot saved", &detail, &c.path);
         }
         Ok(Selected::Record(_)) => {
             let returns = app.state::<AppState>().return_after_recording.load(Ordering::Relaxed);

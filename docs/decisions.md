@@ -765,6 +765,40 @@ Measured in the real app on niri with scripted scrolling: it froze on the first 
 
 So the app sets `WEBKIT_FORCE_VBLANK_TIMER=1` before GTK starts, unless the variable is set already. `WEBKIT_DISPLAY_REFRESH_THROTTLE_FPS` would need a factor of each display's own rate. The cost: the window draws at 60 frames a second at most. To check whether a newer WebKitGTK still needs this, run `WEBKIT_FORCE_VBLANK_TIMER=0 pinakin-app` on a fast display and scroll Agent activity.
 
+## Closer to the Snipping Tool (asked for on 2026-12-27)
+
+### D119. The overlay's bar switches modes
+The bar over the frozen screen (D98) has Screenshot and Record, Area and Full screen, and Close, as in the Snipping Tool. The mode an overlay was opened with is only where the bar starts: the page sends the mode with the finished selection, and `select_done` uses that. Full screen captures at once, as in Windows. "Whole screen" became "Full screen". Space presses a button; Enter always takes the full screen, except on Close.
+
+### D120. A preview after each capture
+**What it is.** A window of 304×252 in the bottom right corner with the capture's thumbnail, for 6 s, or for as long as the pointer is on it. A click opens the capture. Copy and Delete are on it; Delete asks once more, because it can't be undone. `[output] preview` turns it off, as does Settings › General. Off means the old toast or notification.
+
+**Placing it.** Wayland apps can't place their own windows. A layer-shell surface would work on niri, Hyprland and COSMIC, but needs `gtk-layer-shell`, a new dependency for every package. So it's an ordinary window, and niri's rules put it in the corner without giving it the keyboard. The rule is in `config/niri.kdl` and in the file Settings writes. A niri without the rule would tile the preview among the user's windows, so the app looks for the rule first (`niri_places_preview`). Without it, and on every other compositor, the capture is announced in a notification that carries the thumbnail (`image-path`), or in a toast with it when the window is open. Settings says when the niri file is an old one.
+
+**Keybinds.** `pinakin shot` and `pinakin toggle` have no window, so the app reads what the `cli` client adds to the audit log, once a second (`recent.rs`). Agents' captures are left out: there can be many a minute.
+
+**Limits.** The app takes the preview away before its own captures. `pinakin shot` doesn't know about it, so a second keybind screenshot within 6 s has the first one's preview in it. The window is made for each preview and destroyed after it, rather than kept like the overlay (D116), to save a web process.
+
+### D121. Drawing on screenshots
+The viewer (D117) has a pen, a highlighter, an eraser and a crop. The eraser removes whole strokes, as in the Snipping Tool. The build plan left annotation out of v1; the user asked for it on 2026-12-27. Editing recordings stays out.
+
+**The page never reads the screenshot's pixels.** The image comes from the asset protocol, another origin, so a canvas with it in couldn't be exported. The strokes are drawn on a transparent canvas over the image instead. On save, the page sends that canvas as a PNG, with the crop, and Rust puts it over the original file (`screenshot::draw_on`). Pixels nobody drew on stay exactly as captured, in PNG.
+
+**Saving makes a new file** beside the original, in its format, and never changes the original. The app writes it, not the daemon: it isn't a capture of the screen, so private mode and the audit log don't apply, and the gallery shows no source for it. Copy works without saving.
+
+### D122. The window opens small
+Pinakin opens as a bar of 500×172 with New, the mode, area or full screen, and a delay. Home, Gallery, Agent activity and Settings are in the full window, one click away; the viewer grows the window and shrinks it again. Closing to the tray resets it to small, unless a drawing is open. Showing and hiding it with `--toggle` doesn't.
+
+**Resizing means reopening.** On niri, resizing a floating GTK 3 window does nothing, because niri's configure events name its size. So `desktop::reopen` hides the window, resizes it and shows it, and it blinks when it changes size. niri then puts it in the middle again. Three things to know before changing this:
+
+- With `prefer-no-csd`, niri calls the window tiled, and GTK then keeps the old size even through a hide. The mark is cleared while the window is hidden.
+- Unrealizing the window also forgets the size, and works in a small GTK program, but WebKit's picture stays black afterwards on a real GPU.
+- Sizes are measured only while the window is on screen (`desktop::Sizes`). GTK's answers for a hidden window mix the old size with the new one. Tauri's size includes the title bar and shadow, so restoring it made the window grow each time.
+
+**The delay** counts down in the page, before anything is hidden or frozen, so a menu opened meanwhile is in the picture.
+
+**Checked for D119–D122** (niri 26.04, one monitor at scale 1). In a nested niri with real clicks: the bar, the preview and all its buttons, every drawing tool, the delay, and the window's sizes with and without title bars, also after starting hidden. In the installed app on a 144 Hz screen: the window's sizes, switching to Record in the bar, and drawing and saving. The corner preview hasn't been seen on that screen. Hyprland, COSMIC, GNOME, several monitors and fractional scales are unchecked.
+
 ## Open issues
 
 - **O1. Hyprland is unchecked (R11).** `pinakin shot` has been checked on niri only. The user will check Hyprland after setting up dual boot, around 2026-12-18 to 2026-12-19. Each milestone also needs COSMIC.

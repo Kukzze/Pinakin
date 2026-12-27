@@ -5,7 +5,7 @@ use std::sync::Mutex;
 
 use pinakin_app::select::Mode;
 use pinakin_app::status::{StatusView, TrayState};
-use pinakin_daemon::protocol::{PrivateArgs, RecordArgs, Request, ScreenshotArgs, StopArgs};
+use pinakin_daemon::protocol::{PrivateArgs, RecordArgs, Reply, Request, ScreenshotArgs, StopArgs};
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
@@ -131,9 +131,13 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
     tauri::async_runtime::spawn(async move {
         let result = app.state::<AppState>().daemon.request(request).await;
         live::poke(&app);
-        if let Err(e) = result {
-            tracing::warn!(code = %e.code, "tray action failed: {e}");
-            let _ = app.emit("toast", &e);
+        match result {
+            Ok(Reply::RecordingSaved(r)) => desktop::announce_recording(&app, &r.path, r.duration_secs),
+            Ok(_) => {}
+            Err(e) => {
+                tracing::warn!(code = %e.code, "tray action failed: {e}");
+                let _ = app.emit("toast", &e);
+            }
         }
     });
 }

@@ -1,9 +1,11 @@
 // The drag-to-select overlay (D98): shows the frozen screenshot of this
 // monitor, lets the user drag a rectangle on it, and hands the rectangle to
-// Rust on release. Esc or a right click cancels; Enter takes the whole
+// Rust on release. The bar on top switches between a screenshot and a
+// recording (D119). Esc or a right click cancels; Enter takes the whole
 // monitor.
 
 import { call, errorCode, errorText, fileSrc, on } from './api.js';
+import { icon } from './icons.js';
 
 const MIN_RECORDING = 32; // pinakin_app::select::MIN_RECORDING
 const MIN_SHOT = 4; // pinakin_daemon::select::MIN_SELECTION
@@ -14,8 +16,11 @@ const box = document.getElementById('box');
 const size = document.getElementById('size');
 const hint = document.getElementById('hint');
 const buttons = [...document.querySelectorAll('.bar button')];
+const modes = [...document.querySelectorAll('#modes button')];
+for (const b of buttons) b.prepend(icon(b.dataset.icon));
 
 let view = null; // what select_view returned
+let mode = 'shot'; // or 'record': what the bar says
 let drag = null; // { x0, y0, x1, y1 } in CSS pixels
 let busy = false;
 
@@ -36,6 +41,19 @@ function layout() {
   });
 }
 
+const invite = () => (mode === 'record' ? 'Drag to select an area to record' : 'Drag to select an area');
+
+function setMode(next) {
+  mode = next;
+  document.body.classList.toggle('record', mode === 'record');
+  for (const b of modes) {
+    const on = b.dataset.mode === mode;
+    b.setAttribute('aria-checked', String(on));
+    b.tabIndex = on ? 0 : -1;
+  }
+  say(invite());
+}
+
 async function load() {
   try {
     view = await call('select_view');
@@ -44,10 +62,10 @@ async function load() {
     if (errorCode(e) !== 'not_selecting') await call('select_cancel').catch(() => {});
     return;
   }
-  document.body.classList.toggle('record', view.mode === 'record');
-  hint.textContent = view.mode === 'record' ? 'Drag to select an area to record' : 'Drag to select an area';
   layout();
   if (!frozen.src) {
+    // Only once: a later resize keeps what the bar was switched to.
+    setMode(view.mode);
     frozen.src = fileSrc(view.path);
     // Show the overlay only with the picture in it.
     await frozen.decode().catch(() => {});
@@ -81,9 +99,9 @@ function drawn(r) {
   return { x: r.x * u, y: r.y * u, width: r.width * u, height: r.height * u };
 }
 
-/** The smallest side the selection's mode accepts, in logical pixels. */
+/** The smallest side the mode accepts, in logical pixels. */
 function minimum() {
-  return view?.mode === 'record' ? MIN_RECORDING : MIN_SHOT;
+  return mode === 'record' ? MIN_RECORDING : MIN_SHOT;
 }
 
 function tooSmall(r) {
@@ -122,9 +140,9 @@ function setBusy(on) {
 async function finish(r) {
   if (busy || !view) return;
   setBusy(true);
-  say(view.mode === 'record' ? 'Starting the recording…' : 'Saving…');
+  say(mode === 'record' ? 'Starting the recording…' : 'Saving…');
   try {
-    await call('select_done', { display: view.display.name, drawn: r ? drawn(r) : null });
+    await call('select_done', { mode, display: view.display.name, drawn: r ? drawn(r) : null });
     // Rust closes this window.
   } catch (e) {
     // An area too small leaves the overlay open to draw again; other
@@ -142,7 +160,7 @@ function cancel() {
 }
 
 document.addEventListener('pointerdown', (e) => {
-  if (busy || e.target.closest('.bar')) return;
+  if (busy || e.target.closest('.top')) return;
   if (e.button === 2) return cancel();
   if (e.button !== 0) return;
   try {
@@ -151,7 +169,7 @@ document.addEventListener('pointerdown', (e) => {
     // Not a live pointer (a synthetic event): the drag still works inside the window.
   }
   drag = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY };
-  say(view?.mode === 'record' ? 'Drag to select an area to record' : 'Drag to select an area');
+  say(invite());
   paint();
 });
 
@@ -175,7 +193,7 @@ document.addEventListener('pointerup', (e) => {
     // Nothing is saved; the daemon would refuse it too.
     drag = null;
     paint();
-    say(view?.mode === 'record'
+    say(mode === 'record'
       ? `A recording needs an area of at least ${MIN_RECORDING} × ${MIN_RECORDING} pixels. Drag again.`
       : 'That area is too small to save. Drag a larger one, or press Enter for the whole screen.', true);
     return;
@@ -194,12 +212,20 @@ document.addEventListener('keydown', (e) => {
     } else {
       cancel();
     }
-  } else if (e.key === 'Enter' && !drag && !e.target.closest('button')) {
+  } else if (e.key === 'Enter' && !drag && e.target.id !== 'cancel') {
+    // Also from the mode buttons: Space presses those.
     e.preventDefault();
     finish(null);
+  } else if (/^Arrow(Left|Right|Up|Down)$/.test(e.key) && modes.includes(e.target)) {
+    e.preventDefault();
+    if (busy) return;
+    setMode(mode === 'record' ? 'shot' : 'record');
+    modes.find((b) => b.dataset.mode === mode).focus();
   }
 });
 
+for (const b of modes) b.addEventListener('click', () => setMode(b.dataset.mode));
+document.getElementById('area').addEventListener('click', () => say(invite()));
 document.getElementById('whole').addEventListener('click', () => finish(null));
 document.getElementById('cancel').addEventListener('click', cancel);
 

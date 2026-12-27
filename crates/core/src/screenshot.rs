@@ -97,15 +97,60 @@ pub fn adopt(source: &Path, dir: &Path) -> Result<Capture> {
 /// `format`. `source` is left alone. On error nothing is left in `dir`.
 pub fn save_area(source: &Path, dir: &Path, format: ImageFormat, px: PixelRect) -> Result<Capture> {
     reencode_with(source, dir, format, |w, h| {
-        if px.x.saturating_add(px.width) > w
-            || px.y.saturating_add(px.height) > h
-            || px.width == 0
-            || px.height == 0
-        {
-            return Err(Error::InvalidRegion(format!("{px:?} is outside the {w}x{h} image")));
-        }
+        check_inside(&px, w, h)?;
         Ok(Some(px))
     })
+}
+
+/// The image at `source` with `ink` over it, cut to `crop`. `ink` is a PNG of
+/// the same size, transparent where nothing was drawn, so the pixels nobody
+/// drew on stay exactly as captured.
+pub fn draw_on(source: &Path, ink: Option<&[u8]>, crop: Option<PixelRect>) -> Result<DynamicImage> {
+    let img = open_image(source)?;
+    let (w, h) = (img.width(), img.height());
+    if let Some(px) = &crop {
+        check_inside(px, w, h)?;
+    }
+    let img = match ink {
+        None => img,
+        Some(png) => {
+            let ink = image::load_from_memory_with_format(png, image::ImageFormat::Png)
+                .map_err(|e| Error::Image(format!("decoding the drawing: {e}")))?;
+            if (ink.width(), ink.height()) != (w, h) {
+                return Err(Error::Image(format!(
+                    "the drawing is {}x{}, but the image is {w}x{h}",
+                    ink.width(),
+                    ink.height()
+                )));
+            }
+            let opaque = !img.color().has_alpha();
+            let mut out = img.into_rgba8();
+            image::imageops::overlay(&mut out, &ink.into_rgba8(), 0, 0);
+            let out = DynamicImage::ImageRgba8(out);
+            if opaque { DynamicImage::ImageRgb8(out.into_rgb8()) } else { out }
+        }
+    };
+    Ok(match crop {
+        Some(px) => img.crop_imm(px.x, px.y, px.width, px.height),
+        None => img,
+    })
+}
+
+/// Saves `img` into `dir` as a new capture, encoded as `format`.
+pub fn save_image(img: &DynamicImage, dir: &Path, format: ImageFormat) -> Result<Capture> {
+    write_new(dir, format, |out| encode(img, format, out))?.with(img.width(), img.height(), format)
+}
+
+/// Fails unless `px` has a size and lies inside a `w` by `h` image.
+fn check_inside(px: &PixelRect, w: u32, h: u32) -> Result<()> {
+    if px.x.saturating_add(px.width) > w
+        || px.y.saturating_add(px.height) > h
+        || px.width == 0
+        || px.height == 0
+    {
+        return Err(Error::InvalidRegion(format!("{px:?} is outside the {w}x{h} image")));
+    }
+    Ok(())
 }
 
 /// Converts a `file://` URI (possibly percent-encoded) to a local path.
@@ -154,19 +199,23 @@ fn reencode_with(
     format: ImageFormat,
     cut: impl FnOnce(u32, u32) -> Result<Option<PixelRect>>,
 ) -> Result<Capture> {
-    let img = image::ImageReader::open(source)
-        .map_err(|e| Error::io(format!("opening {}", source.display()), e))?
-        .with_guessed_format()
-        .map_err(|e| Error::io(format!("reading {}", source.display()), e))?
-        .decode()
-        .map_err(|e| Error::Image(format!("decoding {}: {e}", source.display())))?;
-
+    let img = open_image(source)?;
     let img = match cut(img.width(), img.height())? {
         Some(px) => img.crop_imm(px.x, px.y, px.width, px.height),
         None => img,
     };
     let (width, height) = (img.width(), img.height());
     write_new(dir, format, |out| encode(&img, format, out))?.with(width, height, format)
+}
+
+/// Decodes the image at `source`, whatever its extension says.
+fn open_image(source: &Path) -> Result<DynamicImage> {
+    image::ImageReader::open(source)
+        .map_err(|e| Error::io(format!("opening {}", source.display()), e))?
+        .with_guessed_format()
+        .map_err(|e| Error::io(format!("reading {}", source.display()), e))?
+        .decode()
+        .map_err(|e| Error::Image(format!("decoding {}: {e}", source.display())))
 }
 
 fn encode(img: &DynamicImage, format: ImageFormat, out: &mut BufWriter<File>) -> Result<()> {
@@ -273,6 +322,53 @@ mod tests {
         let err = save_area(&source, &out, ImageFormat::Png, outside).unwrap_err();
         assert_eq!(err.code(), "invalid_region");
         assert_eq!(fs::read_dir(&out).unwrap().count(), 1, "a failed save writes nothing");
+    }
+
+    /// A transparent `w`x`h` PNG with one opaque red pixel at (x, y).
+    fn ink(w: u32, h: u32, x: u32, y: u32) -> Vec<u8> {
+        let mut img = image::RgbaImage::new(w, h);
+        img.put_pixel(x, y, image::Rgba([255, 0, 0, 255]));
+        let mut out = io::Cursor::new(Vec::new());
+        img.write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
+    }
+
+    #[test]
+    fn a_drawing_goes_over_the_image_and_leaves_the_rest_as_captured() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("shot.png");
+        write_png(&source, 40, 20);
+        let before = fs::read(&source).unwrap();
+
+        let img = draw_on(&source, Some(&ink(40, 20, 12, 7)), None).unwrap();
+        assert_eq!(img.dimensions(), (40, 20));
+        assert!(!img.color().has_alpha(), "an opaque screenshot stays opaque");
+        let rgb = img.to_rgb8();
+        assert_eq!(rgb.get_pixel(12, 7), &Rgb([255, 0, 0]));
+        assert_eq!(rgb.get_pixel(13, 7), &Rgb([13, 7, 0]));
+
+        // The crop is in the image's own pixels, and takes the ink with it.
+        let crop = PixelRect { x: 10, y: 5, width: 8, height: 6 };
+        let cut = draw_on(&source, Some(&ink(40, 20, 12, 7)), Some(crop)).unwrap();
+        assert_eq!(cut.dimensions(), (8, 6));
+        assert_eq!(cut.to_rgb8().get_pixel(2, 2), &Rgb([255, 0, 0]));
+
+        let out = tmp.path().join("out");
+        let saved = save_image(&cut, &out, ImageFormat::Png).unwrap();
+        assert_eq!((saved.width, saved.height), (8, 6));
+        assert_eq!(image::open(&saved.path).unwrap().dimensions(), (8, 6));
+        assert_eq!(fs::read(&source).unwrap(), before, "the original is left alone");
+    }
+
+    #[test]
+    fn a_drawing_that_does_not_fit_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("shot.png");
+        write_png(&source, 40, 20);
+        assert_eq!(draw_on(&source, Some(&ink(20, 20, 1, 1)), None).unwrap_err().code(), "image_error");
+        assert_eq!(draw_on(&source, Some(b"no png"), None).unwrap_err().code(), "image_error");
+        let outside = PixelRect { x: 39, y: 0, width: 2, height: 2 };
+        assert_eq!(draw_on(&source, None, Some(outside)).unwrap_err().code(), "invalid_region");
     }
 
     #[test]

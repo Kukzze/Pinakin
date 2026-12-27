@@ -337,14 +337,15 @@ export function codeBlock(text, label = 'Copy') {
 const TOAST_MS = 5000;
 
 /**
- * Shows a short message. `actions` are `{ label, run }` buttons.
+ * Shows a short message. `actions` are `{ label, run }` buttons; `picture`
+ * is the URL of an image to show with it.
  * Errors stay until closed, and are announced at once.
  */
-export function toast(title, { detail, error, actions = [], timeout } = {}) {
+export function toast(title, { detail, error, actions = [], timeout, picture } = {}) {
   const host = document.getElementById('toasts');
   const close = () => el.remove();
   const el = h('div', { class: `toast${error ? ' error' : ''}`, role: error ? 'alert' : 'status' },
-    icon(error ? 'alert' : 'check'),
+    picture ? h('img', { class: 'picture', src: picture, alt: '', draggable: 'false' }) : icon(error ? 'alert' : 'check'),
     h('div', { class: 'stack' },
       h('div', { class: 'strong', text: title }),
       detail ? h('div', { class: 'caption selectable', text: detail }) : null,

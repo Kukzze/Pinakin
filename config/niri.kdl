@@ -9,10 +9,18 @@
 // saves every screen. Super+Shift+R is left alone: niri's default config
 // uses it.
 
-// Opens Pinakin's window small and in the middle of the screen, not tiled.
+// Opens Pinakin's window small and in the middle of the screen, not tiled,
+// and shows each capture in the corner without taking the keyboard.
 window-rule {
     match app-id="^pinakin-app$" title="^Pinakin$"
     open-floating true
+}
+
+window-rule {
+    match app-id="^pinakin-app$" title="^Pinakin: preview$"
+    open-floating true
+    open-focused false
+    default-floating-position x=16 y=16 relative-to="bottom-right"
 }
 
 binds {

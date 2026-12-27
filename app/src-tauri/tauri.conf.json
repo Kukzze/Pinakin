@@ -12,10 +12,10 @@
       {
         "label": "main",
         "title": "Pinakin",
-        "width": 900,
-        "height": 600,
-        "minWidth": 560,
-        "minHeight": 420,
+        "width": 500,
+        "height": 172,
+        "minWidth": 500,
+        "minHeight": 172,
         "center": true,
         "visible": false
       }

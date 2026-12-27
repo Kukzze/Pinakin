@@ -70,6 +70,8 @@ pub struct Output {
     #[serde(deserialize_with = "de_dir")]
     pub video_dir: PathBuf,
     pub screenshot_format: ImageFormat,
+    /// Show a small picture of each capture in the corner of the screen.
+    pub preview: bool,
 }
 
 impl Default for Output {
@@ -78,6 +80,7 @@ impl Default for Output {
             screenshot_dir: paths::default_screenshot_dir().unwrap_or_else(|_| PathBuf::from("Pinakin")),
             video_dir: paths::default_video_dir().unwrap_or_else(|_| PathBuf::from("Pinakin")),
             screenshot_format: ImageFormat::Png,
+            preview: true,
         }
     }
 }
@@ -180,6 +183,7 @@ mod tests {
         let c = parse("").unwrap();
         assert_eq!(c, Config::default());
         assert_eq!(c.output.screenshot_format, ImageFormat::Png);
+        assert!(c.output.preview);
         assert_eq!(c.recording.fps, 30);
         assert_eq!(c.privacy.agent_approval, AgentApproval::AskOnce);
         assert_eq!(c.privacy.audit_log_days, 30);
@@ -222,6 +226,7 @@ hotkeys = {{ select = "Super+Shift+S", record = "Super+Shift+R" }}
 [output]
 screenshot_dir = '{shots}'
 screenshot_format = "jpg"
+preview = false
 [recording]
 fps = 60
 [privacy]
@@ -234,6 +239,7 @@ audit_log_days = 7
         .unwrap();
         assert_eq!(c.output.screenshot_dir, PathBuf::from(shots));
         assert_eq!(c.output.screenshot_format, ImageFormat::Jpeg);
+        assert!(!c.output.preview);
         assert_eq!(c.recording.fps, 60);
         assert!(c.privacy.private_mode);
         assert_eq!(c.privacy.agent_approval, AgentApproval::Always);

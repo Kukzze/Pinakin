@@ -52,6 +52,10 @@ there yourself. Then add this line to `~/.config/niri/config.kdl` once:
 include "pinakin.kdl"
 ```
 
+The file also has two window rules: one opens Pinakin's window floating, the
+other puts the preview of a capture in the bottom right corner. If you saved
+the file with an older Pinakin, save it again to get the second one.
+
 niri reloads its config when you save it. niri runs XDG autostart entries
 and imports `WAYLAND_DISPLAY` into systemd, so the tray autostart and the
 systemd unit work without more setup.
