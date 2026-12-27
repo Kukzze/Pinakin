@@ -17,7 +17,7 @@ Open an issue and include:
 - Whether you used the desktop UI, the CLI or the MCP server.
 - The exact steps that reproduce the problem.
 - What you expected, what happened instead, and any error message or log excerpt.
-- For recording problems, the output format and whether audio was enabled.
+- For recording problems, the output format you used.
 
 Please do not attach recordings, screenshots or logs that show private documents, messages, passwords or tokens. Use a made-up example screen instead.
 
@@ -27,7 +27,7 @@ For usage questions, open an issue and describe your setup and the part of the d
 
 ## Security reports
 
-Please do not include exploit details or private data in a public issue. Open an issue that only says you have a security concern and ask for a private reporting route.
+Please do not include exploit details or private data in a public issue. Follow the reporting route in [SECURITY.md](SECURITY.md) instead.
 
 ## Contributing
 
