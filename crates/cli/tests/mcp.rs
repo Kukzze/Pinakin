@@ -20,8 +20,8 @@ use serde_json::{Value, json};
 use support::{MockPortal, PrivateBus, Reply};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-/// An isolated environment: its own runtime dir (so its own daemon), config
-/// and output dirs. Stops the daemon it started on drop.
+/// An isolated environment: its own runtime dir (so its own daemon), config,
+/// state and output dirs. Stops the daemon it started on drop.
 struct Env {
     tmp: tempfile::TempDir,
     bus_address: String,
@@ -62,6 +62,7 @@ impl Env {
             .current_dir(self.tmp.path())
             .env("XDG_RUNTIME_DIR", self.runtime_dir())
             .env("XDG_CONFIG_HOME", self.tmp.path().join("config"))
+            .env("XDG_STATE_HOME", self.tmp.path().join("state"))
             .env("DBUS_SESSION_BUS_ADDRESS", &self.bus_address)
             .env_remove("WAYLAND_DISPLAY")
             .env_remove("RUST_LOG");

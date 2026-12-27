@@ -11,12 +11,13 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::{Duration, Instant};
 
+use pinakin_daemon::audit::{self, Outcome};
 use support::{MockPortal, PrivateBus, Reply};
 
 const FULL: Reply = Reply::Success { width: 320, height: 200 };
 
 /// An isolated environment: its own runtime dir (so its own daemon), config
-/// dir and bus. Stops the daemon it started on drop.
+/// and state dirs, and bus. Stops the daemon it started on drop.
 struct Env {
     tmp: tempfile::TempDir,
     bus_address: String,
@@ -43,6 +44,7 @@ impl Env {
             .current_dir(self.tmp.path())
             .env("XDG_RUNTIME_DIR", self.runtime_dir())
             .env("XDG_CONFIG_HOME", self.tmp.path().join("config"))
+            .env("XDG_STATE_HOME", self.tmp.path().join("state"))
             .env("DBUS_SESSION_BUS_ADDRESS", &self.bus_address)
             // Keep the daemon off the real compositor.
             .env_remove("WAYLAND_DISPLAY")
@@ -130,6 +132,13 @@ async fn shot_starts_the_daemon_and_prints_path() {
     assert_eq!(image::image_dimensions(&path).unwrap(), (320, 200));
     assert_eq!(files_in(portal_dir.path()), 0, "portal copy should be moved");
     assert_eq!(portal.calls(), vec![(String::new(), Some(false))]);
+
+    // The daemon logs to this environment's state folder, not the user's.
+    let log = audit::read(&env.tmp.path().join("state/pinakin/audit.jsonl")).unwrap();
+    assert_eq!(log.len(), 1, "{log:?}");
+    assert_eq!((log[0].client.as_str(), log[0].tool.as_str()), ("cli", "screenshot"));
+    let Outcome::Ok(result) = &log[0].result else { panic!("{:?}", log[0]) };
+    assert_eq!(result["path"].as_str(), path.to_str());
 
     // The daemon keeps running for the next client.
     let after = env.run(&["status"]).await;
