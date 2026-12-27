@@ -799,6 +799,11 @@ Pinakin opens as a bar of 500×172 with New, the mode, area or full screen, and 
 
 **Checked for D119–D122** (niri 26.04, one monitor at scale 1). In a nested niri with real clicks: the bar, the preview and all its buttons, every drawing tool, the delay, and the window's sizes with and without title bars, also after starting hidden. In the installed app on a 144 Hz screen: the window's sizes, switching to Record in the bar, and drawing and saving. The corner preview hasn't been seen on that screen. Hyprland, COSMIC, GNOME, several monitors and fractional scales are unchecked.
 
+## Versions (2026-12-27)
+
+### D123. How a version number is chosen
+PATCH for fixes only, MINOR for features and for anything users have to change after upgrading, and MAJOR, from 1.0.0 on, for changes that break config files, commands or MCP tools. Before 1.0.0 such a change raises MINOR. There are no beta versions: an rpm version can't contain `-`, `check-version.sh` doesn't read such names, and a dry run already gives testers every package. Each release's notes have the same parts: What's new, Fixes, Upgrading and For developers. The rules are in [releasing.md](releasing.md#choosing-the-version).
+
 ## Open issues
 
 - **O1. Hyprland is unchecked (R11).** `pinakin shot` has been checked on niri only. The user will check Hyprland after setting up dual boot, around 2026-12-18 to 2026-12-19. Each milestone also needs COSMIC.

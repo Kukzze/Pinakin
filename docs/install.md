@@ -15,20 +15,20 @@ icons, a systemd user unit for the daemon, the example configs in
 GStreamer or an encoder: those come from your distro.
 
 The release notes have these commands with the full download link; the
-file names below are those of 0.1.0. Download the file first, or give dnf
+file names below are those of 0.2.0. Download the file first, or give dnf
 or zypper the link instead of `./FILE`. pacman needs the file: given a
 link, it also looks for a signature, which these packages don't have yet.
 
 | Distro | Package | Install | Remove |
 | --- | --- | --- | --- |
-| Fedora 44 | `pinakin-0.1.0-1.fc44.x86_64.rpm` | `sudo dnf install ./FILE` | `sudo dnf remove pinakin` |
-| Fedora 45 | `pinakin-0.1.0-1.fc45.x86_64.rpm` | `sudo dnf install ./FILE` | `sudo dnf remove pinakin` |
-| openSUSE Tumbleweed | `pinakin-0.1.0-1.suse.tw.x86_64.rpm` | `sudo zypper install --allow-unsigned-rpm ./FILE` | `sudo zypper remove pinakin` |
-| openSUSE Leap 16.0 | `pinakin-0.1.0-1.suse.lp160.x86_64.rpm` | `sudo zypper install --allow-unsigned-rpm ./FILE` | `sudo zypper remove pinakin` |
-| Arch, CachyOS, EndeavourOS | `pinakin-0.1.0-1-x86_64.archlinux.pkg.tar.zst` | `sudo pacman -U ./FILE` | `sudo pacman -R pinakin` |
-| Debian 13 | `pinakin_0.1.0-1+deb13_amd64.deb` | `sudo apt install ./FILE` | `sudo apt purge pinakin` |
-| Ubuntu 24.04, Pop!_OS 24.04 | `pinakin_0.1.0-1+ubuntu24.04_amd64.deb` | `sudo apt install ./FILE` | `sudo apt purge pinakin` |
-| Ubuntu 26.04 | `pinakin_0.1.0-1+ubuntu26.04_amd64.deb` | `sudo apt install ./FILE` | `sudo apt purge pinakin` |
+| Fedora 44 | `pinakin-0.2.0-1.fc44.x86_64.rpm` | `sudo dnf install ./FILE` | `sudo dnf remove pinakin` |
+| Fedora 45 | `pinakin-0.2.0-1.fc45.x86_64.rpm` | `sudo dnf install ./FILE` | `sudo dnf remove pinakin` |
+| openSUSE Tumbleweed | `pinakin-0.2.0-1.suse.tw.x86_64.rpm` | `sudo zypper install --allow-unsigned-rpm ./FILE` | `sudo zypper remove pinakin` |
+| openSUSE Leap 16.0 | `pinakin-0.2.0-1.suse.lp160.x86_64.rpm` | `sudo zypper install --allow-unsigned-rpm ./FILE` | `sudo zypper remove pinakin` |
+| Arch, CachyOS, EndeavourOS | `pinakin-0.2.0-1-x86_64.archlinux.pkg.tar.zst` | `sudo pacman -U ./FILE` | `sudo pacman -R pinakin` |
+| Debian 13 | `pinakin_0.2.0-1+deb13_amd64.deb` | `sudo apt install ./FILE` | `sudo apt purge pinakin` |
+| Ubuntu 24.04, Pop!_OS 24.04 | `pinakin_0.2.0-1+ubuntu24.04_amd64.deb` | `sudo apt install ./FILE` | `sudo apt purge pinakin` |
+| Ubuntu 26.04 | `pinakin_0.2.0-1+ubuntu26.04_amd64.deb` | `sudo apt install ./FILE` | `sudo apt purge pinakin` |
 
 Each package installs only on the release it was built for. On Arch, the
 release's `PKGBUILD` builds the same package from source with

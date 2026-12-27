@@ -10,7 +10,7 @@
 # sha256 (D104). packaging/build-package.sh arch builds from that copy.
 
 pkgname=pinakin
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Screenshots and screen recordings for Wayland, for you and your AI agents'
 arch=('x86_64')

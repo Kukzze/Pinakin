@@ -25,7 +25,7 @@
 %endif
 
 Name:           pinakin
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Screenshots and screen recordings for Wayland, for you and your AI agents
 License:        MIT OR Apache-2.0
@@ -115,5 +115,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.youngoat911
 %endif
 
 %changelog
+* Sun Dec 27 2026 Pinakin contributors - 0.2.0-1
+- A capture bar, a preview after each capture, and drawing on screenshots
+- A smaller main window, and captures open in the window
+- Keep the window drawing on fast displays
+
 * Wed Dec 23 2026 Pinakin contributors - 0.1.0-1
 - First package

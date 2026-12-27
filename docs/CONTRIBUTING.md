@@ -55,7 +55,7 @@ mkdir -p dist
 podman run --rm -v "$PWD":/src:ro,z -v "$PWD/dist":/out:z -w /src fedora:45 packaging/build-package.sh rpm /out
 podman run --rm -v "$PWD":/src:ro,z -v "$PWD/dist":/out:z -w /src archlinux:latest packaging/build-package.sh arch /out
 podman run --rm -v "$PWD":/src:ro,z -v "$PWD/dist":/out:z -w /src debian:trixie packaging/build-package.sh deb /out
-podman run --rm -v "$PWD":/src:ro,z -w /src debian:trixie packaging/test-install.sh dist/pinakin_0.1.0-1+deb13_amd64.deb
+podman run --rm -v "$PWD":/src:ro,z -w /src debian:trixie packaging/test-install.sh dist/pinakin_0.2.0-1+deb13_amd64.deb
 ```
 
 To build from the tarball of the last commit, as CI does, run `packaging/make-source.sh dist/source` first and add `/out/source` to each build command. The .deb build fails if lintian finds an error, and the Arch build if namcap does. Releases are made by a workflow: see [releasing.md](releasing.md).

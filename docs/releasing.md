@@ -30,6 +30,36 @@ The files in each release:
 | `PKGBUILD` | Arch's build file, with the tarball's sha256; the AUR gets this one |
 | `SHA256SUMS` | the sha256 of every other file |
 
+## Choosing the version
+
+Versions are `MAJOR.MINOR.PATCH`, and the tag is the version with a `v` in
+front. Look at what was merged since the last tag
+(`git log --no-merges --oneline v0.1.0..main`) and raise one number:
+
+| Raise | When | Example |
+| --- | --- | --- |
+| PATCH | everything users will notice is a fix, and after upgrading they only log out and back in | 0.2.0 → 0.2.1 |
+| MINOR | there is a new feature, something works differently, or users have to change something after upgrading | 0.2.1 → 0.3.0 |
+| MAJOR | from 1.0.0 on, a change breaks existing config files, commands or MCP tools | 1.4.0 → 2.0.0 |
+
+Changes to the documentation, the tests or CI alone don't need a release;
+they go out with the next one. A published version is never changed or
+reused: a mistake in it is fixed in a new PATCH version.
+
+There are no beta versions. The version checks and the rpm don't accept a
+name like `0.3.0-beta.1`. To let someone try a release first, give them the
+files of a dry run (step 2).
+
+"Changes in this release" in the notes starts with one sentence that sums up
+the release, then has these parts, in this order. Leave out a part that
+would be empty:
+
+1. **What's new**: features, by what they do for the user.
+2. **Fixes**: what went wrong before, as the user saw it.
+3. **Upgrading from VERSION**: what to do after installing, and what stops
+   working until it is done.
+4. **For developers**: only what matters to people who build Pinakin.
+
 ## 1. Bump the version
 
 On a branch, change the version in each of these files.
