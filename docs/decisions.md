@@ -758,6 +758,13 @@ A click on a capture shows it over the whole window, with copy, show in folder, 
 
 **What that allows.** The content security policy still limits the page: `media-src file:` lets it play files, but not read them or show them as images. The page is Pinakin's own code and loads nothing from the network.
 
+### D118. WebKit draws on a timer, not on the display's vblank
+On a 144 Hz display, scrolling Agent activity or the Gallery could freeze the window's picture. Clicks still reached the page and changed it, but nothing new was drawn, except while scrolling or after a resize. The page was waiting for the compositor, and the compositor had nothing scheduled. This is in WebKitGTK (seen with 2.54.3), not in Pinakin's page.
+
+Measured in the real app on niri with scripted scrolling: it froze on the first scroll in 5 of 5 runs at 144 Hz, and in none at 72 or 48 frames a second. `WEBKIT_DISABLE_ASYNC_SCROLLING`, `WEBKIT_SKIA_CPU_PAINTING_THREADS=0` and `WEBKIT_SKIA_ENABLE_CPU_RENDERING` didn't help. With `WEBKIT_FORCE_VBLANK_TIMER=1` it survived 44 rounds of scrolling and page changes.
+
+So the app sets `WEBKIT_FORCE_VBLANK_TIMER=1` before GTK starts, unless the variable is set already. `WEBKIT_DISPLAY_REFRESH_THROTTLE_FPS` would need a factor of each display's own rate. The cost: the window draws at 60 frames a second at most. To check whether a newer WebKitGTK still needs this, run `WEBKIT_FORCE_VBLANK_TIMER=0 pinakin-app` on a fast display and scroll Agent activity.
+
 ## Open issues
 
 - **O1. Hyprland is unchecked (R11).** `pinakin shot` has been checked on niri only. The user will check Hyprland after setting up dual boot, around 2026-12-18 to 2026-12-19. Each milestone also needs COSMIC.
