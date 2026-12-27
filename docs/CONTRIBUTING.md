@@ -126,6 +126,10 @@ Fill in the template. A maintainer reviews it, may ask for changes, and merges i
 
 The labels are defined in `.github/labels.yml`. Maintainers sync them to GitHub with `.github/sync-labels.sh`, which needs the GitHub CLI.
 
+## Code of conduct
+
+Everyone who takes part in Pinakin follows the [code of conduct](../CODE_OF_CONDUCT.md). It also says how to report a problem privately.
+
 ## Reporting a security or privacy problem
 
 If you find a way for an agent or another program to capture the screen without the user's consent, please don't open a public issue. Contact the maintainer privately through their GitHub profile.
