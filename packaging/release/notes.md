@@ -6,7 +6,9 @@ Pinakin takes screenshots and records the screen (H.264 MP4) on Wayland. It goes
 
 ## Changes in this release
 
-Capturing now works much like the Windows Snipping Tool:
+Capturing now works much like the Windows Snipping Tool, and the window no longer freezes on fast displays.
+
+### What's new
 
 - **A bar on the capture screen.** Switch between a screenshot and a recording, or an area and the full screen, without going back to the window.
 - **A preview after each capture.** A small picture shows in the corner. Click it to open the capture, or copy or delete it there. You can turn it off in Settings › General.
@@ -14,14 +16,20 @@ Capturing now works much like the Windows Snipping Tool:
 - **A small main window** with New, the mode and a delay of 3, 5 or 10 seconds. The full window is one click away.
 - **Captures open in Pinakin,** and recordings play there too.
 
-Fixed:
+### Fixes
 
 - On fast displays, such as 144 Hz, the window could stop updating, so its buttons looked dead.
 - No blank window appears before the capture screen.
 
-**If you use niri and saved Pinakin's shortcuts with 0.1.0,** save them again in Settings › Shortcuts. The file has new window rules, and the preview needs one of them to sit in the corner. Without it, you get a notification with the picture.
+### Upgrading from 0.1.0
 
-For developers: the command, the daemon and the MCP server now also build on Windows and macOS, but capture doesn't work there yet, and this release has no packages for them.
+- Install the new package over the old one, with your distro's command below. Your settings and captures stay.
+- Then quit Pinakin from its tray icon, and log out and back in. Until you do, the old version keeps running.
+- **If you use niri and saved Pinakin's shortcuts with 0.1.0,** save them again in Settings › Shortcuts. The file has new window rules, and the preview needs one of them to sit in the corner. Without it, you get a notification with the picture.
+
+### For developers
+
+The command, the daemon and the MCP server now also build on Windows and macOS, but capture doesn't work there yet, and this release has no packages for them.
 
 ## Install
 
