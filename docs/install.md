@@ -112,9 +112,8 @@ install -Dm755 target/release/pinakin target/release/pinakin-app -t ~/.local/bin
 
 ## macOS (preview)
 
-The CLI, daemon and MCP server build and run on macOS. Screen capture is not
-supported yet: `pinakin shot` and capture tools over MCP return
-`unsupported_platform`. Tested on macOS 27.3.1 (Apple silicon, `arm64`) with
+The CLI, daemon and MCP server build and run on macOS. Screen capture does
+not work on macOS yet. Tested on macOS 27.3.1 (Apple silicon, `arm64`) with
 Xcode Command Line Tools, Rust 1.101.0 (`aarch64-apple-darwin`), Node.js
 v26.14.0 and MCP Inspector 2.21.0 (`--cli`).
 
@@ -165,8 +164,9 @@ v26.14.0 and MCP Inspector 2.21.0 (`--cli`).
      private mode on (`target/debug/pinakin private on`), it fails with
      `private_mode`.
    - `screenshot` with no arguments fails with `scope_denied`.
-   - `list_displays`, `list_captures` and `screenshot` with a `display`
-     argument fail with `unsupported_platform`.
+   - `list_displays` fails with `unsupported_platform`.
+   - Screen capture tools (`list_captures` and `screenshot` with a `display`
+     argument) do not work on macOS yet and return an error.
    - Calls are appended to `~/Library/Application Support/pinakin/audit.jsonl`
      (`-rw-------`).
    - The daemon keeps running after the MCP client closes; stop it with
