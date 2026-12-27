@@ -139,11 +139,24 @@ fn init_logging(verbose: bool) {
     tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();
 }
 
+/// Paces WebKit's drawing with a timer, at 60 frames a second, instead of the
+/// display's vblank. On a 144 Hz display, WebKitGTK 2.54.3 can stop drawing
+/// for good after a scroll: clicks still work, but nothing on screen changes
+/// (D118). A value the user set wins.
+fn pace_webkit_with_a_timer() {
+    const VAR: &str = "WEBKIT_FORCE_VBLANK_TIMER";
+    if std::env::var_os(VAR).is_none() {
+        // SAFETY: called first in `main`, while this is the only thread.
+        unsafe { std::env::set_var(VAR, "1") };
+    }
+}
+
 fn main() -> ExitCode {
     let args = match parse_args() {
         Ok(args) => args,
         Err(code) => return code,
     };
+    pace_webkit_with_a_timer();
     init_logging(args.verbose);
     let Some(config_path) = pinakin_core::Config::default_path() else {
         eprintln!("pinakin-app: no config folder; set HOME or XDG_CONFIG_HOME");
