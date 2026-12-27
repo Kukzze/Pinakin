@@ -63,6 +63,7 @@ impl Env {
             .current_dir(self.tmp.path())
             .env("XDG_RUNTIME_DIR", self.tmp.path().join("run"))
             .env("XDG_CONFIG_HOME", self.tmp.path().join("config"))
+            .env("XDG_STATE_HOME", self.tmp.path().join("state"))
             .env_remove("WAYLAND_DISPLAY")
             .env_remove("RUST_LOG")
             .output()
