@@ -14,10 +14,22 @@
   <img id="frozen" alt="" draggable="false">
   <div id="veil"></div>
   <div id="box" hidden><span id="size"></span></div>
-  <div class="bar" id="bar" role="toolbar" aria-label="Select an area">
-    <span id="hint">Drag to select an area</span>
-    <button type="button" id="whole">Whole screen <kbd>Enter</kbd></button>
-    <button type="button" id="cancel">Cancel <kbd>Esc</kbd></button>
+  <!-- What to make and what of, as in the Snipping Tool (D119). -->
+  <div class="top">
+    <div class="bar" role="toolbar" aria-label="Capture">
+      <div class="group" id="modes" role="radiogroup" aria-label="What to make">
+        <button type="button" role="radio" data-mode="shot" data-icon="camera">Screenshot</button>
+        <button type="button" role="radio" data-mode="record" data-icon="record">Record</button>
+      </div>
+      <span class="divider"></span>
+      <div class="group">
+        <button type="button" id="area" data-icon="region" aria-pressed="true" title="Drag a rectangle on the screen">Area</button>
+        <button type="button" id="whole" data-icon="monitor" title="Capture this whole screen now">Full screen <kbd>Enter</kbd></button>
+      </div>
+      <span class="divider"></span>
+      <button type="button" id="cancel" data-icon="close" title="Close (Esc)" aria-label="Close"></button>
+    </div>
+    <p id="hint" role="status">Drag to select an area</p>
   </div>
 </body>
 </html>

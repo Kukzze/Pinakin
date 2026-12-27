@@ -2,7 +2,7 @@
 // saved captures. Each reports its result in a toast.
 
 import { call } from './api.js';
-import { confirmDialog, copyText, formatBytes, formatDuration, showError, toast } from './ui.js';
+import { confirmDialog, copyText, showError, toast } from './ui.js';
 import { emit, loadCaptures, refreshStatus, setStatus, state } from './store.js';
 
 const baseName = (path) => String(path).split('/').pop();
@@ -71,12 +71,8 @@ export async function startRecording({ display = null } = {}) {
 
 export async function stopRecording(id = null) {
   try {
-    const saved = await call('record_stop', { id });
-    toast('Recording saved', {
-      detail: `${baseName(saved.path)} · ${formatDuration(saved.duration_secs)} · ${formatBytes(saved.size_bytes)}`,
-      actions: savedActions(saved.path),
-    });
-    loadCaptures();
+    // Rust announces it, like a screenshot.
+    await call('record_stop', { id });
   } catch (e) {
     showError(e, 'Couldn’t stop the recording');
   }

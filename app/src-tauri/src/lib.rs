@@ -7,6 +7,7 @@ pub mod autostart;
 pub mod error;
 pub mod gallery;
 pub mod hiding;
+pub mod recent;
 pub mod select;
 pub mod settings;
 pub mod shortcuts;
@@ -25,4 +26,22 @@ pub fn contract_home(path: &Path) -> String {
         return if rest.as_os_str().is_empty() { "~".to_owned() } else { format!("~/{}", rest.display()) };
     }
     path.display().to_string()
+}
+
+/// `0:42`, or `1:02:03` past an hour.
+pub fn duration(seconds: f64) -> String {
+    let s = seconds.max(0.0) as u64;
+    let (h, m, s) = (s / 3600, s % 3600 / 60, s % 60);
+    if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn durations_read_like_a_clock() {
+        assert_eq!(super::duration(4.9), "0:04");
+        assert_eq!(super::duration(62.0), "1:02");
+        assert_eq!(super::duration(3723.0), "1:02:03");
+        assert_eq!(super::duration(-1.0), "0:00");
+    }
 }

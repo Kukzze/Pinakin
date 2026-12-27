@@ -29,6 +29,8 @@ pub struct Settings {
     pub video_dir_path: PathBuf,
     /// `png` or `jpeg`.
     pub screenshot_format: &'static str,
+    /// Show each capture in the corner of the screen.
+    pub preview: bool,
     pub fps: u32,
     pub private_mode: bool,
     /// `always`, `ask-once` or `never`.
@@ -107,7 +109,7 @@ fn item_for(key: &str, value: &Value) -> Result<(&'static str, String, toml_edit
         "screenshot_dir" | "video_dir" => string(key, value)?.into(),
         "screenshot_format" => one_of(key, value, &["png", "jpeg"])?.into(),
         "fps" | "audit_log_days" => integer(key, value)?.into(),
-        "private_mode" | "agent_full_display" => boolean(key, value)?.into(),
+        "preview" | "private_mode" | "agent_full_display" => boolean(key, value)?.into(),
         "agent_approval" => one_of(key, value, &["always", "ask-once", "never"])?.into(),
         _ => {
             let Some(action) = key.strip_prefix("hotkeys.") else {
@@ -122,7 +124,7 @@ fn item_for(key: &str, value: &Value) -> Result<(&'static str, String, toml_edit
         }
     };
     let table = match key {
-        "screenshot_dir" | "video_dir" | "screenshot_format" => "output",
+        "screenshot_dir" | "video_dir" | "screenshot_format" | "preview" => "output",
         "fps" => "recording",
         _ => "privacy",
     };
@@ -178,6 +180,7 @@ fn view(path: &Path, config: &Config, doc: &DocumentMut) -> Settings {
             ImageFormat::Png => "png",
             ImageFormat::Jpeg => "jpeg",
         },
+        preview: config.output.preview,
         fps: config.recording.fps,
         private_mode: config.privacy.private_mode,
         agent_approval: match config.privacy.agent_approval {
@@ -212,6 +215,7 @@ mod tests {
             ("screenshot_dir", json!(shots.to_str().unwrap())),
             ("video_dir", json!(videos.to_str().unwrap())),
             ("screenshot_format", json!("jpeg")),
+            ("preview", json!(false)),
             ("fps", json!(60)),
             ("private_mode", json!(true)),
             ("agent_approval", json!("always")),
@@ -229,6 +233,7 @@ mod tests {
         assert_eq!(config.output.screenshot_dir, shots);
         assert_eq!(config.output.video_dir, videos);
         assert_eq!(config.output.screenshot_format, ImageFormat::Jpeg);
+        assert!(!config.output.preview);
         assert_eq!(config.recording.fps, 60);
         assert!(config.privacy.private_mode);
         assert_eq!(config.privacy.agent_approval, AgentApproval::Always);
@@ -239,6 +244,7 @@ mod tests {
         // What the UI will show after a restart.
         let s = load(&path).unwrap();
         assert_eq!(s.screenshot_format, "jpeg");
+        assert!(!s.preview);
         assert_eq!(s.fps, 60);
         assert_eq!(s.agent_approval, "always");
         assert_eq!(s.audit_log_days, 7);
@@ -278,6 +284,7 @@ mod tests {
             ("screenshot_format", json!("gif")),
             ("agent_approval", json!("sometimes")),
             ("private_mode", json!("yes")),
+            ("preview", json!("yes")),
             ("audit_log_days", json!(-1)),
             ("container", json!("webm")),
             ("hotkeys.reboot", json!("Super+B")),

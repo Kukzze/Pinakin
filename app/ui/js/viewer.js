@@ -4,19 +4,25 @@
 
 import { copyImage, deleteCapture, openElsewhere, showInFolder } from './actions.js';
 import { call, errorText, fileSrc } from './api.js';
+import { openDrawing } from './draw.js';
 import { icon } from './icons.js';
+import { isCompact, setCompact } from './layout.js';
 import { loadCaptures, state } from './store.js';
-import { button, closeMenu, fill, formatBytes, h } from './ui.js';
+import { button, closeMenu, fill, formatBytes, h, toast } from './ui.js';
 
-let open = null; // { el, close }
+let open = null; // { el, close, small, drawing() }
 
-/** Closes the viewer, if it is open. */
-export function closeViewer() {
-  open?.close();
+/** Closes the viewer, if it is open. `stay` keeps the full window (D122). */
+export function closeViewer(stay = false) {
+  open?.close(stay);
 }
+
+/** Whether a drawing is open, which navigating away would lose. */
+export const isDrawing = () => Boolean(open?.drawing());
 
 /** Opens the capture at `path`, for messages that only know its path. */
 export async function viewCapture(path) {
+  if (open?.drawing() && !(await open.drawing().leave())) return;
   const find = () => state.captures.find((c) => c.path === path);
   if (!find()) await loadCaptures();
   const recording = /\.mp4$/.test(path);
@@ -26,8 +32,11 @@ export async function viewCapture(path) {
 
 /** Shows `item`; the arrows step through `items`. */
 export function openViewer(item, items) {
-  closeViewer();
+  // The small window grows for the viewer, and shrinks back after it.
+  const small = open ? open.small : isCompact();
+  closeViewer(true);
   closeMenu(false);
+  setCompact(false);
   const app = document.querySelector('.app');
   const returnTo = document.activeElement;
   let list = [...items];
@@ -36,6 +45,8 @@ export function openViewer(item, items) {
   const name = h('h2', { class: 'truncate', id: 'viewer-name' });
   const info = h('p', { class: 'caption truncate', 'aria-live': 'polite' });
   const act = (label, glyph, run) => button({ kind: 'ghost', iconOnly: true, icon: glyph, label, onClick: run });
+  let drawing = null; // the open drawing (`draw.js`)
+  const draw = act('Draw or crop (D)', 'pen', startDrawing);
   const copy = act('Copy image (Ctrl+C)', 'copy', () => copyImage(list[at].path));
   const closeButton = act('Close (Esc)', 'close', close);
   const back = act('Previous (←)', 'back', () => step(-1));
@@ -43,15 +54,17 @@ export function openViewer(item, items) {
   back.classList.add('step');
   next.classList.add('step');
   const stage = h('div', { class: 'stage' });
+  const toolsHost = h('div', { class: 'tools-host', hidden: true });
 
   const el = h('div', { class: 'viewer', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'viewer-name' },
     h('header', {},
       h('div', { class: 'stack grow' }, name, info),
-      copy,
+      draw, copy,
       act('Show in folder', 'folder', () => showInFolder(list[at].path)),
       act('Open in another app', 'external', () => openElsewhere(list[at].path)),
       act('Delete… (Del)', 'trash', remove),
       closeButton),
+    toolsHost,
     h('div', { class: 'body' }, back, stage, next));
 
   /** Stops a playing video and lets go of its file. */
@@ -89,6 +102,8 @@ export function openViewer(item, items) {
     name.textContent = c.name;
     describe(c, c.width, c.height);
     copy.hidden = recording;
+    draw.hidden = recording;
+    draw.disabled = true; // until the image is there
     back.disabled = at === 0;
     next.disabled = at === list.length - 1;
     let source;
@@ -104,13 +119,38 @@ export function openViewer(item, items) {
       ? h('video', { controls: true, preload: 'metadata', 'aria-label': c.name })
       : h('img', { alt: c.name, draggable: 'false' });
     media.addEventListener(recording ? 'loadedmetadata' : 'load', () => {
-      if (list[at] === c) describe(c, media.videoWidth ?? media.naturalWidth, media.videoHeight ?? media.naturalHeight, media.duration);
+      if (list[at] !== c) return;
+      describe(c, media.videoWidth ?? media.naturalWidth, media.videoHeight ?? media.naturalHeight, media.duration);
+      draw.disabled = false;
     });
     media.addEventListener('error', () => {
       if (media.isConnected && media.hasAttribute('src')) failed(recording ? 'The video didn’t load. The codec for it may be missing.' : 'The image didn’t load.');
     });
     stage.append(media);
     media.src = source.url ?? fileSrc(source.path);
+  }
+
+  function startDrawing() {
+    const img = stage.querySelector('img');
+    if (drawing || draw.disabled || !img) return;
+    el.classList.add('drawing');
+    toolsHost.hidden = false;
+    drawing = openDrawing({
+      stage, toolsHost, img, path: list[at].path,
+      onEnd: () => {
+        drawing = null;
+        el.classList.remove('drawing');
+        toolsHost.hidden = true;
+        if (open?.el !== el) return;
+        show();
+        draw.focus();
+      },
+      onSaved: async (saved) => {
+        toast('Saved as a new screenshot', { detail: `${saved.path.split('/').pop()}. The original is unchanged.` });
+        await loadCaptures();
+        if (open?.el === el) viewCapture(saved.path);
+      },
+    });
   }
 
   function step(by) {
@@ -135,28 +175,32 @@ export function openViewer(item, items) {
   function onKey(e) {
     // The delete question and menus handle their own keys.
     if (e.defaultPrevented || document.querySelector('dialog[open], .menu')) return;
+    if (drawing) return drawing.key(e);
     const inVideo = e.target.tagName === 'VIDEO';
     const ctrl = e.ctrlKey || e.metaKey;
     if (e.key === 'Escape') close();
     else if (e.key === 'ArrowLeft' && !inVideo) step(-1);
     else if (e.key === 'ArrowRight' && !inVideo) step(1);
     else if (e.key === 'Delete') remove();
+    else if (e.key.toLowerCase() === 'd' && !ctrl && !e.altKey && !draw.hidden) startDrawing();
     else if (ctrl && e.key.toLowerCase() === 'c' && list[at].kind !== 'recording') copyImage(list[at].path);
     else return;
     e.preventDefault();
   }
 
-  function close() {
+  function close(stay) {
     if (open?.el !== el) return;
     open = null;
+    drawing?.end();
     document.removeEventListener('keydown', onKey);
     clear();
     el.remove();
     app.inert = false;
+    if (small && stay !== true) setCompact(true);
     if (returnTo?.isConnected) returnTo.focus({ preventScroll: true });
   }
 
-  open = { el, close };
+  open = { el, close, small, drawing: () => drawing };
   // The page behind can't be reached meanwhile. Toasts stay above.
   app.inert = true;
   document.body.append(el);

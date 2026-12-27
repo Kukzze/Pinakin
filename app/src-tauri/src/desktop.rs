@@ -9,7 +9,8 @@ use pinakin_app::{Result, UiError};
 use tauri::{AppHandle, Emitter, Manager};
 use zbus::zvariant::OwnedValue;
 
-use crate::{AppState, lock};
+use crate::preview::{self, Saved};
+use crate::{AppState, commands, lock};
 
 pub fn show_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -17,6 +18,112 @@ pub fn show_window(app: &AppHandle) {
         let _ = w.show();
         let _ = w.set_focus();
     }
+}
+
+/// The window's two sizes (D122), in logical pixels: a small bar to capture
+/// from, and the full window with its pages. `ui/js/layout.js` switches.
+const COMPACT: (i32, i32) = (500, 172);
+const FULL: (i32, i32) = (900, 600);
+const FULL_MIN: (i32, i32) = (560, 420);
+
+/// What the main window measured when it was last on screen. GTK's answers
+/// for a hidden window mix the old size with the one asked for.
+#[derive(Default)]
+pub struct Sizes {
+    /// The full window, as the user left it. GTK's own measure, which
+    /// `resize` takes back unchanged. Tauri's includes the title bar and
+    /// shadow, so the window would grow each time.
+    full: Option<(i32, i32)>,
+    /// The title bar and shadow, when GTK draws them.
+    frame: (i32, i32),
+}
+
+impl Sizes {
+    fn measure(&mut self, window: &gtk::ApplicationWindow, compact: bool) {
+        use gtk::prelude::{GtkWindowExt, WidgetExt};
+        let Some(surface) = window.window().filter(|_| window.is_visible()) else { return };
+        let (w, h) = window.size();
+        self.frame = (surface.width() - w, surface.height() - h);
+        if !compact {
+            self.full = Some((w, h));
+        }
+    }
+}
+
+/// Hides the main window to the tray, keeping what it measured.
+pub fn close_to_tray(window: &tauri::Window) {
+    let state = window.state::<AppState>();
+    if let Ok(w) = window.gtk_window() {
+        lock(&state.sizes).measure(&w, state.compact.load(std::sync::atomic::Ordering::Relaxed));
+    }
+    let _ = window.hide();
+}
+
+/// Makes the main window small or full, keeping the size the user gave the
+/// full one.
+pub fn set_compact(app: &AppHandle, compact: bool) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let state = app.state::<AppState>();
+    if state.compact.swap(compact, std::sync::atomic::Ordering::Relaxed) == compact {
+        return;
+    }
+    let handle = app.clone();
+    let resized = app.run_on_main_thread(move || {
+        let Ok(window) = w.gtk_window() else { return };
+        let state = handle.state::<AppState>();
+        let mut sizes = lock(&state.sizes);
+        // It was the other size until now.
+        sizes.measure(&window, !compact);
+        if compact {
+            reopen(&window, COMPACT, COMPACT, sizes.frame);
+        } else {
+            reopen(&window, FULL_MIN, sizes.full.unwrap_or(FULL), sizes.frame);
+        }
+    });
+    if let Err(e) = resized {
+        tracing::warn!(error = %e, "couldn't resize the window");
+    }
+}
+
+/// Gives a GTK window a new minimum and size by hiding and showing it, so the
+/// compositor puts it in the middle again. Resizing it in place does nothing
+/// on niri, which tells floating windows their size (D122).
+///
+/// GTK keeps the old size for a window the compositor called "tiled", as
+/// niri does with `prefer-no-csd`, so that mark is cleared while the window
+/// is hidden. Unrealizing the window would forget the size too, but WebKit's
+/// picture stays black after that.
+fn reopen(window: &gtk::ApplicationWindow, min: (i32, i32), size: (i32, i32), frame: (i32, i32)) {
+    use gtk::glib::translate::ToGlibPtr;
+    use gtk::prelude::{GtkWindowExt, WidgetExt};
+    let shown = window.is_visible();
+    window.hide();
+    let hints = gtk::gdk::Geometry::new(min.0, min.1, 0, 0, 0, 0, 0, 0, 0.0, 0.0, gtk::gdk::Gravity::Center);
+    window.set_geometry_hints(None::<&gtk::Window>, Some(&hints), gtk::gdk::WindowHints::MIN_SIZE);
+    window.resize(size.0, size.1);
+    if let Some(surface) = window.window() {
+        // SAFETY: `surface` is a live GdkWindow, and this is the GTK thread.
+        unsafe {
+            gtk::gdk::ffi::gdk_synthesize_window_state(
+                surface.to_glib_none().0,
+                gtk::gdk::ffi::GDK_WINDOW_STATE_TILED,
+                0,
+            );
+        }
+        surface.resize(size.0 + frame.0, size.1 + frame.1);
+    }
+    if shown {
+        window.show_all();
+        window.present();
+    }
+}
+
+/// Opens the window on the capture at `path`.
+pub fn view_capture(app: &AppHandle, path: &Path) {
+    // Before it shows, so it doesn't open small first.
+    set_compact(app, false);
+    show_window(app);
+    let _ = app.emit("view", path);
 }
 
 /// The main window, for [`pinakin_app::hiding`].
@@ -130,6 +237,20 @@ pub async fn copy_text(app: &AppHandle, text: String) -> Result<()> {
     .await
 }
 
+/// Puts `img` in the clipboard, for a drawing that has no file.
+pub async fn copy_pixels(app: &AppHandle, img: image::DynamicImage) -> Result<()> {
+    let img = img.into_rgba8();
+    let (width, height) = (img.width() as i32, img.height() as i32);
+    on_main(app, move || {
+        let bytes = gtk::glib::Bytes::from_owned(img.into_raw());
+        let rgb = gtk::gdk_pixbuf::Colorspace::Rgb;
+        let pixbuf = gtk::gdk_pixbuf::Pixbuf::from_bytes(&bytes, rgb, true, 8, width, height, width * 4);
+        clipboard().set_image(&pixbuf);
+        Ok(())
+    })
+    .await
+}
+
 /// Puts the image in the clipboard. It stays there while the app runs.
 pub async fn copy_image(app: &AppHandle, path: &Path) -> Result<()> {
     let path = path.to_owned();
@@ -151,21 +272,52 @@ pub async fn announce(app: &AppHandle, title: &str, detail: &str) {
     }
 }
 
-/// Like [`announce`], for a saved capture: the toast or the notification
-/// opens it in the window.
-pub async fn announce_saved(app: &AppHandle, title: &str, detail: &str, path: &Path) {
-    if let Err(e) = tell(app, title, detail, Some(path)).await {
-        tracing::warn!(error = %e, "couldn't show a notification");
+/// Like [`announce`], for a saved capture, once each: a preview in the
+/// corner if the user wants one (D120), otherwise a toast or a notification
+/// that opens it. Returns at once.
+pub fn announce_saved(app: &AppHandle, title: &str, detail: &str, path: &Path) {
+    let state = app.state::<AppState>();
+    let _ = app.emit("captures-changed", ());
+    if !preview::is_news(&state, path) {
+        return;
     }
+    let saved = Saved { title: title.to_owned(), detail: detail.to_owned(), path: path.to_owned() };
+    let wanted = preview::is_on(&state);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if wanted && preview::show(&app, &saved).await {
+            return;
+        }
+        let picture =
+            if wanted { commands::thumbnail(app.clone(), saved.path.clone()).await.ok() } else { None };
+        let capture = Some((saved.path.as_path(), picture.as_deref()));
+        if let Err(e) = tell(&app, &saved.title, &saved.detail, capture).await {
+            tracing::warn!(error = %e, "couldn't show a notification");
+        }
+    });
+}
+
+/// Announces a finished recording.
+pub fn announce_recording(app: &AppHandle, path: &Path, seconds: f64) {
+    let detail = format!("{} · {}", pinakin_app::contract_home(path), pinakin_app::duration(seconds));
+    announce_saved(app, "Recording saved", &detail, path);
 }
 
 /// How long a click on a notification still opens the capture.
 const CLICKABLE: std::time::Duration = std::time::Duration::from_secs(300);
 
-async fn tell(app: &AppHandle, title: &str, detail: &str, path: Option<&Path>) -> zbus::Result<()> {
+/// `capture` is the saved file, and a small picture of it to show.
+async fn tell(
+    app: &AppHandle,
+    title: &str,
+    detail: &str,
+    capture: Option<(&Path, Option<&Path>)>,
+) -> zbus::Result<()> {
     use pinakin_app::hiding::Window;
+    let (path, picture) = (capture.map(|c| c.0), capture.and_then(|c| c.1));
     if main_window(app).is_some_and(|w| w.is_shown()) {
-        let _ = app.emit("announce", serde_json::json!({ "title": title, "detail": detail, "path": path }));
+        let news = serde_json::json!({ "title": title, "detail": detail, "path": path, "picture": picture });
+        let _ = app.emit("announce", news);
         return Ok(());
     }
     {
@@ -180,7 +332,10 @@ async fn tell(app: &AppHandle, title: &str, detail: &str, path: Option<&Path>) -
         // Subscribe before showing it, so a quick click isn't missed.
         let mut clicks = proxy.receive_signal("ActionInvoked").await?;
         let mut closed = proxy.receive_signal("NotificationClosed").await?;
-        let hints: std::collections::HashMap<&str, zbus::zvariant::Value<'_>> = Default::default();
+        let mut hints: std::collections::HashMap<&str, zbus::zvariant::Value<'_>> = Default::default();
+        if let Some(uri) = picture.and_then(|p| url::Url::from_file_path(p).ok()) {
+            hints.insert("image-path", uri.to_string().into());
+        }
         // "default" is a click on the notification itself.
         let actions = if path.is_some() { vec!["default", "Open", "open", "Open"] } else { Vec::new() };
         let id: u32 = proxy
@@ -212,8 +367,7 @@ async fn tell(app: &AppHandle, title: &str, detail: &str, path: Option<&Path>) -
                 }
             };
             if tokio::time::timeout(CLICKABLE, clicked).await.unwrap_or(false) {
-                show_window(&app);
-                let _ = app.emit("view", &path);
+                view_capture(&app, &path);
             }
         });
         Ok(())

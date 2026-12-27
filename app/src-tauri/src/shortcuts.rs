@@ -210,6 +210,22 @@ pub fn niri_config_path() -> Option<PathBuf> {
     Some(base.join("niri").join("config.kdl"))
 }
 
+/// Whether niri's config at `path` puts the preview window in the corner:
+/// it includes a `pinakin.kdl` with the rule for it. Without the rule, niri
+/// would tile the preview among the user's windows.
+pub fn niri_places_preview(path: &Path) -> bool {
+    let read = |p: &Path| std::fs::read_to_string(p).unwrap_or_default();
+    let rule = |text: &str| {
+        text.lines().any(|l| {
+            let l = strip_comment(l);
+            l.trim_start().starts_with("match") && l.contains(&format!("\"^{PREVIEW_TITLE}$\""))
+        })
+    };
+    let config = read(path);
+    let included = config.lines().any(|l| l.trim_start().starts_with("include") && l.contains(NIRI_FILE));
+    rule(&config) || (included && rule(&read(&path.with_file_name(NIRI_FILE))))
+}
+
 /// Reads niri's config and the files it includes.
 pub fn scan_niri(path: &Path) -> Bound {
     let mut found = Bound::default();
@@ -433,12 +449,23 @@ pub const NIRI_FILE: &str = "pinakin.kdl";
 /// The first line of that file, so Pinakin only ever replaces its own.
 /// niri tiles windows unless told otherwise. Floating ones keep the size
 /// they ask for and open in the middle of the screen (D115). The title
-/// leaves out the selection overlay.
+/// leaves out the selection overlay. The second rule puts the preview of a
+/// capture in the corner, without taking the keyboard (D120).
 pub const NIRI_WINDOW: &str = r#"window-rule {
     match app-id="^pinakin-app$" title="^Pinakin$"
     open-floating true
 }
+
+window-rule {
+    match app-id="^pinakin-app$" title="^Pinakin: preview$"
+    open-floating true
+    open-focused false
+    default-floating-position x=16 y=16 relative-to="bottom-right"
+}
 "#;
+
+/// The preview window's title, which [`NIRI_WINDOW`] matches.
+pub const PREVIEW_TITLE: &str = "Pinakin: preview";
 
 pub const NIRI_HEADER: &str =
     "// Pinakin's keybinds. Pinakin rewrites this file; change keys in Pinakin's Settings.";
@@ -567,6 +594,25 @@ mod tests {
             }
         }
         assert!(niri.contains(NIRI_WINDOW), "config example lacks the window rule");
+    }
+
+    #[test]
+    fn the_preview_needs_its_rule_in_the_config_niri_reads() {
+        let tmp = tempfile::tempdir().unwrap();
+        let config = tmp.path().join("config.kdl");
+        let ours = tmp.path().join(NIRI_FILE);
+        assert!(!niri_places_preview(&config), "no config");
+        std::fs::write(&ours, snippet(Compositor::Niri, &defaults())).unwrap();
+        std::fs::write(&config, "// include \"pinakin.kdl\"\n").unwrap();
+        assert!(!niri_places_preview(&config), "saved, but not included");
+        std::fs::write(&config, "include \"pinakin.kdl\"\n").unwrap();
+        assert!(niri_places_preview(&config));
+        // As Pinakin wrote it before the preview.
+        std::fs::write(&ours, format!("{NIRI_HEADER}\nwindow-rule {{\n    open-floating true\n}}\n"))
+            .unwrap();
+        assert!(!niri_places_preview(&config), "an older file");
+        std::fs::write(&config, NIRI_WINDOW).unwrap();
+        assert!(niri_places_preview(&config), "the rule in config.kdl itself");
     }
 
     #[test]

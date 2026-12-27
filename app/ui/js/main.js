@@ -1,9 +1,11 @@
 // Starts the window: theme, sidebar, pages, and the backend's events.
 
-import { call, on } from './api.js';
+import { call, fileSrc, on } from './api.js';
 import { savedActions } from './actions.js';
 import { mountBanner } from './banner.js';
+import { mountCompact } from './compact.js';
 import { icon } from './icons.js';
+import { isCompact, setCompact } from './layout.js';
 import * as activity from './pages/activity.js';
 import * as gallery from './pages/gallery.js';
 import * as home from './pages/home.js';
@@ -12,7 +14,7 @@ import {
   emit, loadCaptures, loadSettings, recall, refreshStatus, remember, setStatus, subscribe,
 } from './store.js';
 import { closeMenu, h, showError, toast } from './ui.js';
-import { closeViewer, viewCapture } from './viewer.js';
+import { closeViewer, isDrawing, viewCapture } from './viewer.js';
 
 const PAGES = { home, gallery, activity, settings };
 const ORDER = ['home', 'gallery', 'activity', 'settings'];
@@ -64,7 +66,7 @@ function route() {
     return;
   }
   closeMenu(false);
-  closeViewer();
+  closeViewer(true);
   current?.unmount?.();
   const root = h('div', { class: 'page', dataset: { page: name } });
   main.replaceChildren(root);
@@ -79,13 +81,32 @@ function route() {
   if (started) root.querySelector('h1')?.focus({ preventScroll: true });
 }
 
+/** Shows a page in the full window, leaving the small one (D122). */
+function openPage(name) {
+  if (isCompact()) {
+    setCompact(false);
+    // Afresh: what the page shows may have changed since it was last open.
+    current?.unmount?.();
+    current = null;
+    if (parseHash().name === name) return route();
+  }
+  location.hash = `#${name}`;
+}
+
+/** Goes back to the small window. */
+function shrink() {
+  closeMenu(false);
+  closeViewer(true);
+  setCompact(true);
+}
+
 let started = false;
 
 document.addEventListener('keydown', (e) => {
   // Ctrl+1 to Ctrl+4 switch pages.
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && /^[1-4]$/.test(e.key)) {
     e.preventDefault();
-    location.hash = `#${ORDER[Number(e.key) - 1]}`;
+    if (!isDrawing()) openPage(ORDER[Number(e.key) - 1]);
   }
 });
 
@@ -105,14 +126,20 @@ async function start() {
     loadCaptures();
   });
   on('toast', (error) => showError(error, 'The tray action failed'));
-  on('announce', ({ title, detail, path }) => {
-    toast(title, { detail, actions: path ? savedActions(path) : [] });
+  on('announce', ({ title, detail, path, picture }) => {
+    toast(title, { detail, picture: picture ? fileSrc(picture) : null, actions: path ? savedActions(path) : [] });
     loadCaptures();
   });
   // A click on the notification of a capture.
   on('view', viewCapture);
 
+  // Closed to the tray: it opens small next time, unless that would throw
+  // a drawing away.
+  on('window-closed', () => { if (!isDrawing()) shrink(); });
+
   subscribe('view', viewCapture);
+  document.getElementById('shrink').addEventListener('click', shrink);
+  mountCompact(document.getElementById('compact'), openPage);
   mountBanner(document.getElementById('banner'));
   // The recording dot blinks with the second's tick (see .dot.rec).
   let dim = false;

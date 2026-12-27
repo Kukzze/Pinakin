@@ -17,6 +17,8 @@ const TABS = [
   { id: 'shortcuts', label: 'Shortcuts' },
 ];
 
+const PREVIEW = 'A small picture in the corner of the screen for a few seconds. Click it to open the capture, or copy or delete it there. When off, a short message says what was saved.';
+
 /** A select's options, plus the current value if it isn't one of them. */
 function withCurrent(options, value, label) {
   return options.some((o) => String(o.value) === String(value)) ? options : [...options, { value, label: label(value) }];
@@ -102,6 +104,8 @@ export function mount(root, params) {
     const configPath = h('span');
     const version = h('span');
     const autostartHost = h('span', { style: 'display: contents' });
+    const previewHost = h('span', { style: 'display: contents' });
+    const previewRow = setting('Show a preview after a capture', PREVIEW, previewHost);
 
     host.append(
       sectionHead('Output', 'Used by keybinds, the CLI, this window and agents.'),
@@ -111,6 +115,8 @@ export function mount(root, params) {
         setting('Recording folder', 'Where recordings are saved.',
           videoDir, button({ kind: 'secondary', icon: 'folder', label: 'Open', onClick: () => openPlace('recordings') })),
         setting('Screenshot format', 'For keybinds, the CLI and this window. Agents choose their own.', formatHost)),
+      sectionHead('After a capture'),
+      h('div', { class: 'card' }, previewRow),
       sectionHead('Recording'),
       h('div', { class: 'card' },
         setting('Frame rate', 'Frames per second for new recordings.', fpsHost)),
@@ -132,6 +138,7 @@ export function mount(root, params) {
       configPath.textContent = s.config_path;
       version.textContent = state.status.version ? `Version ${state.status.version}` : '';
       keepFocus(host, () => {
+        fill(previewHost, switchEl({ checked: s.preview, label: 'Show a preview after a capture', onChange: (on) => save('preview', on) }));
         fill(formatHost, select({
           key: 'format', label: 'Screenshot format', value: s.screenshot_format,
           options: [{ value: 'png', label: 'PNG' }, { value: 'jpeg', label: 'JPEG' }],
@@ -146,6 +153,13 @@ export function mount(root, params) {
     }
     stops.push(subscribe('settings', render));
     render();
+
+    // niri needs Pinakin's rule to put the preview in the corner (D120).
+    call('shortcuts').then(({ niri }) => {
+      if (!niri || niri.previews) return;
+      fill(previewRow.querySelector('.caption'), 'niri needs a window rule to put it in the corner, so for now you get a notification with the picture. ',
+        h('a', { class: 'link', href: '#settings/shortcuts', text: 'Save the niri file again' }), ' to add the rule.');
+    }, () => {});
 
     // Autostart is a file of the desktop's, not a config.toml setting (D92).
     function renderAutostart(on) {
@@ -387,12 +401,14 @@ export function mount(root, params) {
           h('h3', { text: allBound ? 'Your shortcuts are set up' : 'Set up your shortcuts in two steps' }),
           h('p', { class: 'caption', text: allBound
             ? 'niri runs Pinakin when you press these keys. Change a key below, then save the file again.'
-            : 'Pinakin writes its binds to their own file, with a rule that opens its window small and centred. You add one line to niri’s config, once.' })),
+            : 'Pinakin writes its binds to their own file, with rules that open its windows small and in the right place. You add one line to niri’s config, once.' })),
           button({ kind: 'ghost', small: true, icon: 'refresh', label: 'Check again', dataset: { key: 'recheck' }, onClick: (e) => busy(e.currentTarget, load) })),
         clashes.length ? h('div', { class: 'setting' }, h('p', { class: 'caption warn-text', text:
           `${clashes.map((b) => b.keys).join(', ')} ${clashes.length === 1 ? 'is' : 'are'} already used in your niri config. Pinakin’s file is read last, so its bind would replace yours. Pick other keys below to keep both.` })) : null,
-        step(n.saved, n.saved ? `Saved ${n.file}` : `Save ${n.file}`, 'Holds the binds shown below.',
-          button({ kind: n.saved ? 'secondary' : 'primary', icon: 'download', label: n.saved ? 'Save again' : 'Save file', dataset: { key: 'save-binds' },
+        step(n.saved, n.saved ? `Saved ${n.file}` : `Save ${n.file}`, n.saved && !n.previews
+          ? 'Written by an older Pinakin. Save it again to add the rule that shows each capture in the corner of the screen.'
+          : 'Holds the binds shown below, and the rules for Pinakin’s windows.',
+          button({ kind: n.saved && n.previews ? 'secondary' : 'primary', icon: 'download', label: n.saved ? 'Save again' : 'Save file', dataset: { key: 'save-binds' },
             onClick: (e) => busy(e.currentTarget, async () => {
               try {
                 const where = await call('save_niri_binds');

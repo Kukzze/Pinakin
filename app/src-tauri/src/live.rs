@@ -9,11 +9,12 @@ use std::time::{Duration, SystemTime};
 
 use pinakin_app::gallery;
 use pinakin_app::hiding::Window;
+use pinakin_app::recent::{LogTail, Saved};
 use pinakin_app::status::StatusView;
 use pinakin_core::Config;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::{AppState, desktop, lock};
+use crate::{AppState, desktop, lock, preview};
 
 const TICK: Duration = Duration::from_secs(1);
 /// Folders and the log are checked every this many ticks.
@@ -60,7 +61,23 @@ async fn come_back(app: &AppHandle, recorded: Option<PathBuf>) {
     desktop::show_window(app);
     if let Some(path) = recorded.filter(|p| p.is_file()) {
         let detail = pinakin_app::contract_home(&path);
-        desktop::announce_saved(app, "Recording saved", &detail, &path).await;
+        desktop::announce_saved(app, "Recording saved", &detail, &path);
+    }
+}
+
+/// Shows a preview of what the user's keybinds saved (D120): they run the
+/// `pinakin` command, which has no window.
+fn announce_keybinds(app: &AppHandle, tail: &mut LogTail) {
+    let Some(saved) = tail.saved().pop() else { return };
+    if !preview::is_on(&app.state::<AppState>()) {
+        return;
+    }
+    match saved {
+        Saved::Screenshot { path, width, height } => {
+            let detail = format!("{} · {width}×{height}", pinakin_app::contract_home(&path));
+            desktop::announce_saved(app, "Screenshot saved", &detail, &path);
+        }
+        Saved::Recording { path, seconds } => desktop::announce_recording(app, &path, seconds),
     }
 }
 
@@ -76,9 +93,13 @@ fn file_signatures(state: &AppState) -> FileSig {
 
 async fn run(app: AppHandle) {
     let mut files: Option<FileSig> = None;
+    let mut tail = app.state::<AppState>().audit_path.as_deref().map(LogTail::new);
     let mut tick: u64 = 0;
     loop {
         refresh_status(&app).await;
+        if let Some(tail) = &mut tail {
+            announce_keybinds(&app, tail);
+        }
         if tick.is_multiple_of(FILES_EVERY) {
             let handle = app.clone();
             let now = tokio::task::spawn_blocking(move || file_signatures(&handle.state::<AppState>()))

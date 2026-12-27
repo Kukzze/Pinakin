@@ -13,6 +13,7 @@ mod commands;
 mod daemon;
 mod desktop;
 mod live;
+mod preview;
 mod tray;
 
 use std::path::PathBuf;
@@ -24,7 +25,7 @@ use std::time::Duration;
 use pinakin_app::agents;
 use pinakin_app::select::Mode;
 use pinakin_app::status::StatusView;
-use tauri::{Manager, RunEvent, WindowEvent};
+use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 use tokio::sync::{Notify, Semaphore};
 
 /// Thumbnails made at once: recordings need a GStreamer pipeline each.
@@ -63,6 +64,13 @@ pub struct AppState {
     pub opening: tokio::sync::Mutex<()>,
     /// The overlay has the frozen frame and is on screen.
     pub overlay_ready: Notify,
+    /// The preview of the last capture, in the corner (D120).
+    pub preview: preview::Preview,
+    /// The last capture the user was told about.
+    pub announced: Mutex<Option<PathBuf>>,
+    /// The window is its small self, as it starts (D122).
+    pub compact: AtomicBool,
+    pub sizes: Mutex<desktop::Sizes>,
 }
 
 /// Locks `m`, even if a thread panicked while holding it.
@@ -182,6 +190,10 @@ fn main() -> ExitCode {
         return_after_recording: AtomicBool::new(false),
         opening: tokio::sync::Mutex::new(()),
         overlay_ready: Notify::new(),
+        preview: preview::Preview::default(),
+        announced: Mutex::new(None),
+        compact: AtomicBool::new(true),
+        sizes: Mutex::new(desktop::Sizes::default()),
     };
 
     let app = tauri::Builder::default()
@@ -231,6 +243,13 @@ fn main() -> ExitCode {
             commands::select_ready,
             commands::select_done,
             commands::select_cancel,
+            commands::save_drawing,
+            commands::copy_drawing,
+            commands::set_compact,
+            preview::preview_view,
+            preview::preview_ready,
+            preview::preview_open,
+            preview::preview_close,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -285,7 +304,9 @@ fn main() -> ExitCode {
                     && window.state::<AppState>().keep_in_tray.load(Ordering::Relaxed) =>
             {
                 api.prevent_close();
-                let _ = window.hide();
+                desktop::close_to_tray(window);
+                // It opens small again next time (D122).
+                let _ = window.emit("window-closed", ());
             }
             // Without a tray, closing the window quits. The hidden overlay is
             // a window too, so Tauri wouldn't do that by itself.
