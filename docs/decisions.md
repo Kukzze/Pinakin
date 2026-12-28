@@ -665,7 +665,7 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 
 **Linux is unchanged.** The portal, Wayland, PipeWire and GStreamer code is the same, and Linux-only. Its crates (`zbus`, `wayland-client`, `wayland-protocols`, `futures-util`, the `gstreamer` crates, and core's `serde_json`) moved to `[target.'cfg(target_os = "linux")'.dependencies]` sections. So Windows and macOS build without D-Bus, Wayland or GStreamer. Other Unix systems, such as FreeBSD, count as "elsewhere" too.
 
-**Capture elsewhere fails cleanly.** Screenshots, selections, recordings, listing displays and extracting frames fail with the new error code `unsupported_platform` ("taking screenshots is not supported on windows yet…"). Everything else works there: the config, the capture list, private mode, status, the audit log, the MCP server and the CLI. *Windows lists its displays since D125.*
+**Capture elsewhere fails cleanly.** Screenshots, selections, recordings, listing displays and extracting frames fail with the new error code `unsupported_platform` ("taking screenshots is not supported on windows yet…"). Everything else works there: the config, the capture list, private mode, status, the audit log, the MCP server and the CLI. *Windows lists its displays since D125 and takes screenshots since D126.*
 
 **The seam.** `pinakin_core::Desktop` is the session a capture goes through: on Linux, the session bus. `take_screenshot`, `freeze` and the approval prompt take a `Desktop` instead of a `zbus::Connection`. Elsewhere `Desktop::connect` fails with `unsupported_platform`. A Windows backend makes it succeed and fills in the capture. Modules that exist only on Linux (`portal`, `screencast`, `recorder`) are left out elsewhere, and `displays` has a stub in `crates/core/src/unsupported/`. There is no backend trait yet: with only one real backend, it would be drawn from Linux alone. The first Windows backend should shape it.
 
@@ -692,12 +692,12 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 - A new test, `crates/daemon/tests/ipc.rs`, runs the daemon over its real socket or pipe on every system:
   - status, eight clients at once, displays and the capture list;
   - a second daemon refused, private mode, shutdown and a restart;
-  - elsewhere, `unsupported_platform` for screenshots, recordings and selections.
+  - elsewhere, `unsupported_platform` for screenshots, recordings and selections. *On Windows only for recordings since D126.*
 - CI gains a job that runs clippy and the tests on `windows-2025` and `macos-26`. These labels come from GitHub's runner list, checked 2026-12-25. The release workflow calls CI, so releases wait for this job too.
 - These jobs prove the build and the portable tests. They don't prove that anything works on a real Windows or Mac desktop.
 
 **Not done here:**
-- Capture, recording and the approval prompt on Windows and macOS.
+- Capture, recording and the approval prompt on Windows and macOS. *Screenshots on Windows: done in D126.*
 - Packaging for Windows and macOS.
 - The desktop app, which stays Linux-only while its UI is reworked.
 - O25: checking who serves the pipe. *Done in D124.*
@@ -847,6 +847,40 @@ Microsoft's page on `GetDpiForMonitor` says that a per-monitor aware program get
 
 **Checked** on Windows 11 26H2 (build 26300) with one 2560×1600 monitor at 125 percent: `list_displays` through `pinakin mcp` gave `DISPLAY1` at 0,0 with 2048×1280 and scale 1.25. Not checked: two monitors, different scales, plugging one in or out, and Remote Desktop.
 
+## Screenshots on Windows (2026-12-28)
+
+### D126. Windows screenshots use GDI
+On Windows, `grab` reads the screen with GDI: one `BitBlt` into a bitmap in memory (`crates/core/src/windows/gdi.rs`). Cropping, formats and file names are the shared code. There were three ways to do it, tried on one PC (Windows 11 26H2, build 26300, one 2560×1600 monitor at 125 percent):
+
+| | GDI | Desktop duplication | Windows.Graphics.Capture |
+| --- | --- | --- | --- |
+| Needs at least | Windows 2000 | Windows 8, a Direct3D device | Windows 10 version 1903, a Direct3D device |
+| Several monitors | one call for all | one by one | one by one |
+| Border around the screen | no | no | yes; from Windows 11 it can be left out, with the user's consent |
+| Window with `WDA_MONITOR` | black | black | black |
+| Window with `WDA_EXCLUDEFROMCAPTURE` | missing | missing | missing |
+| One picture, median of 20 | 37 ms | 53 ms; 18 ms if the device is kept | 78 ms; 52 ms if the device is kept |
+
+The first three rows are from Microsoft's docs, which mention a border only for the third way. The others were measured. A window that switched from `WDA_MONITOR` to `WDA_EXCLUDEFROMCAPTURE` while it was up stayed black in all three.
+
+**Why GDI.** One call covers every monitor, so nothing has to be put together from parts. It draws no border, asks for nothing and needs no GPU. Duplication is faster with a device kept ready, but 19 ms don't matter for one picture. In all 20 runs Windows also marked its first frame as not updated (`LastPresentTime` 0), so it has to wait for the screen to change. And by default only four programs can use it at once. For recording (#97) this may turn out differently.
+
+**HDR.** GDI gives 8 bits per colour. The other two can give more, but PNG and JPEG files here have 8 bits too. How an HDR screen looks in the picture is not checked.
+
+**Physical pixels.** `pinakin.exe` doesn't tell Windows that it handles scaling, so it would get a picture of 2048×1280 here. The thread is set to `DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2` (Windows 10 version 1703 or later) while it captures, and set back after. The picture is the rectangle around all monitors. Parts of it that no monitor covers are black.
+
+**Layered windows.** Microsoft's page on `BitBlt` says that they need `CAPTUREBLT`, so it is set. On this PC they were in the picture without it too. A menu and a half see-through window were checked as well: both were in the picture, the menu with exactly its colour and the window mixed with what is behind it.
+
+**When the screen can't be read,** `BitBlt` fails with "Access is denied", and the error is `no_display`. That was tried with a thread on a desktop that isn't shown, which is where the daemon is while the PC is locked. A test does the same. The PC itself was not locked for it.
+
+**The picture before it is saved** is a PNG in the temp folder, opened with `FILE_FLAG_DELETE_ON_CLOSE`. Windows deletes it when it is closed: after the shot, when saving fails, and when the daemon is killed (tried by killing it during a shot). The portal's file is kept when saving fails (D7), but nobody would look for this one.
+
+**Agents** now get `approval_unavailable` for every tool that captures or shows captures. Before, `Desktop::connect` failed first, with `unsupported_platform`. With `agent_approval = "never"` they get in, as that setting says.
+
+**Selections.** `freeze` calls the same `grab`, so the daemon can freeze the screen on Windows as well, now that it can list the displays there (D125). A test does it with a fixed list. The app that shows the frozen frame is still Linux-only.
+
+**Checked** on the PC above with small windows of known pixels. In the PNG every pixel was right, and in the JPEG flat areas were off by at most 1 of 255. `--display` and `--region` cut out exactly the right pixels. `pinakin shot` took 54 ms as PNG and 113 ms as JPEG (median of 10), and 30 shots left no handle open. Not checked: a locked PC, several monitors, HDR, Remote Desktop, a PC without a GPU, and that the mouse pointer is left out.
+
 ## Open issues
 
 - **O1. Hyprland is unchecked (R11).** `pinakin shot` has been checked on niri only. The user will check Hyprland after setting up dual boot, around 2026-12-18 to 2026-12-19. Each milestone also needs COSMIC.
@@ -874,7 +908,7 @@ Microsoft's page on `GetDpiForMonitor` says that a per-monitor aware program get
 - **O23.** *Closed by D107.*
 - **O24. The release workflow hasn't run on a tag.** Dry runs cover everything up to the release files (D100), but the `attest` and `release` jobs run only on a tag, so they first run on the first real one. Check the draft before publishing it (`docs/releasing.md`).
 - **O25.** *Closed by D124.* Before a Windows client sends anything, it checks that the pipe's server runs as the same user: `GetNamedPipeServerProcessId`, then that process's token.
-- **O26. Windows and macOS are untested on real machines (D113).** CI builds them and runs the portable tests. One question is open: whether a daemon started by an MCP host inside a Windows job object stops when the host closes the job.
+- **O26. Windows and macOS are barely tested on real machines (D113).** CI builds them and runs the portable tests. Screenshots on Windows were checked on one PC with one monitor (D126). Two things are open on Windows. Does a daemon started by an MCP host inside a job object stop when the host closes the job? And a daemon started by the CLI keeps the CLI's output open, so a script that reads the output of the first command waits until the daemon stops.
 
 ## Manual M3 check
 

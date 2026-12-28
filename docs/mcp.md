@@ -65,13 +65,13 @@ client's own documentation.
 | `scope_denied` | No display or region was given | Call `list_displays`, then pass a display |
 | `consent_denied` | You clicked Deny on the approval prompt | Ask again; you'll get the prompt again |
 | `approval_timeout` | Nobody answered the prompt within 60 s | Ask again while you're at the screen |
-| `approval_unavailable` | No notification server with buttons is running | Start one, or see `agent_approval` in privacy.md |
+| `approval_unavailable` | No notification server with buttons is running. On Windows: there is no approval prompt yet | Start one, or see `agent_approval` in privacy.md |
 | `private_mode` | Private mode is on | Turn it off: `pinakin private off` |
 | `portal_denied` / `portal_cancelled` | The share dialog was refused or closed | Try again and pick a screen |
 | `encoder_unavailable` | No H.264 encoder works | Install the package the message names |
 | `daemon_unavailable` | The daemon didn't start within 5 s | Run `pinakin daemon --verbose` to see why |
 | `daemon_untrusted` | On Windows: another user serves the daemon's pipe, or Pinakin couldn't check who does. It sent nothing | End the process the message names, or restart Windows, then try again |
-| `unsupported_platform` | Capture isn't available on this system yet: only Linux with Wayland | See [#15](https://github.com/youngoat911/pinakin/issues/15) |
+| `unsupported_platform` | This system can't do that yet. Windows takes screenshots but doesn't record, and macOS captures nothing | See [#15](https://github.com/youngoat911/pinakin/issues/15) |
 
 ## Checking it end to end
 

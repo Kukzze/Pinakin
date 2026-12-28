@@ -1,10 +1,10 @@
 //! Pinakin core: capture through xdg-desktop-portal, recording with
 //! GStreamer, display layout, image output, configuration, and paths.
 //!
-//! Capture is Linux-only for now. Elsewhere the portal, PipeWire and
-//! GStreamer modules are left out, and screenshots and frame extraction fail
-//! with [`Error::Unsupported`] (D113). So does listing displays, except on
-//! Windows (D125).
+//! The portal, PipeWire and GStreamer modules are Linux-only (D113). Windows
+//! lists its monitors (D125) and takes screenshots with GDI (D126). Everything
+//! else that needs the screen or a video fails outside Linux with
+//! [`Error::Unsupported`].
 
 pub mod captures;
 pub mod config;
@@ -19,6 +19,9 @@ pub mod displays;
 pub mod displays;
 pub mod error;
 pub mod frames;
+#[cfg(windows)]
+#[path = "windows/gdi.rs"]
+mod gdi;
 pub mod geometry;
 pub mod paths;
 #[cfg(target_os = "linux")]
