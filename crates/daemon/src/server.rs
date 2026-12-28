@@ -99,11 +99,11 @@ impl Options {
             portal_timeout: PORTAL_TIMEOUT,
             #[cfg(target_os = "linux")]
             picker_timeout: pinakin_core::screencast::PICKER_TIMEOUT,
-            // Recording is Linux-only for now (D113), so nothing opens a picker.
+            // Only the portal has a picker.
             #[cfg(not(target_os = "linux"))]
             picker_timeout: PORTAL_TIMEOUT,
             displays: Arc::new(SystemDisplays),
-            video_source: VideoSource::PipeWire,
+            video_source: VideoSource::Screen,
             #[cfg(target_os = "linux")]
             restore_tokens: pinakin_core::screencast::TokenStore::default_path(),
             #[cfg(not(target_os = "linux"))]

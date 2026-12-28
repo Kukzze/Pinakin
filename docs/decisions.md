@@ -665,7 +665,7 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 
 **Linux is unchanged.** The portal, Wayland, PipeWire and GStreamer code is the same, and Linux-only. Its crates (`zbus`, `wayland-client`, `wayland-protocols`, `futures-util`, the `gstreamer` crates, and core's `serde_json`) moved to `[target.'cfg(target_os = "linux")'.dependencies]` sections. So Windows and macOS build without D-Bus, Wayland or GStreamer. Other Unix systems, such as FreeBSD, count as "elsewhere" too.
 
-**Capture elsewhere fails cleanly.** Screenshots, selections, recordings, listing displays and extracting frames fail with the new error code `unsupported_platform` ("taking screenshots is not supported on windows yet…"). Everything else works there: the config, the capture list, private mode, status, the audit log, the MCP server and the CLI. *Windows lists its displays since D125 and takes screenshots since D126.*
+**Capture elsewhere fails cleanly.** Screenshots, selections, recordings, listing displays and extracting frames fail with the new error code `unsupported_platform` ("taking screenshots is not supported on windows yet…"). Everything else works there: the config, the capture list, private mode, status, the audit log, the MCP server and the CLI. *Windows lists its displays since D125, takes screenshots since D126 and records since D130.*
 
 **The seam.** `pinakin_core::Desktop` is the session a capture goes through: on Linux, the session bus. `take_screenshot`, `freeze` and the approval prompt take a `Desktop` instead of a `zbus::Connection`. Elsewhere `Desktop::connect` fails with `unsupported_platform`. A Windows backend makes it succeed and fills in the capture. Modules that exist only on Linux (`portal`, `screencast`, `recorder`) are left out elsewhere, and `displays` has a stub in `crates/core/src/unsupported/`. There is no backend trait yet: with only one real backend, it would be drawn from Linux alone. The first Windows backend should shape it.
 
@@ -692,12 +692,12 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 - A new test, `crates/daemon/tests/ipc.rs`, runs the daemon over its real socket or pipe on every system:
   - status, eight clients at once, displays and the capture list;
   - a second daemon refused, private mode, shutdown and a restart;
-  - elsewhere, `unsupported_platform` for screenshots, recordings and selections. *On Windows only for recordings since D126.*
+  - elsewhere, `unsupported_platform` for screenshots, recordings and selections. *On Windows for none of these since D130.*
 - CI gains a job that runs clippy and the tests on `windows-2025` and `macos-26`. These labels come from GitHub's runner list, checked 2026-12-25. The release workflow calls CI, so releases wait for this job too.
 - These jobs prove the build and the portable tests. They don't prove that anything works on a real Windows or Mac desktop.
 
 **Not done here:**
-- Capture, recording and the approval prompt on Windows and macOS. *On Windows, screenshots are done in D126 and the prompt in D127.*
+- Capture, recording and the approval prompt on Windows and macOS. *On Windows, screenshots are done in D126, the prompt in D127 and recording in D130.*
 - Packaging for Windows and macOS.
 - The desktop app, which stays Linux-only while its UI is reworked.
 - O25: checking who serves the pipe. *Done in D124.*
@@ -863,7 +863,7 @@ On Windows, `grab` reads the screen with GDI: one `BitBlt` into a bitmap in memo
 
 The first three rows are from Microsoft's docs, which mention a border only for the third way. The others were measured. A window that switched from `WDA_MONITOR` to `WDA_EXCLUDEFROMCAPTURE` while it was up stayed black in all three.
 
-**Why GDI.** One call covers every monitor, so nothing has to be put together from parts. It draws no border, asks for nothing and needs no GPU. Duplication is faster with a device kept ready, but 19 ms don't matter for one picture. In all 20 runs Windows also marked its first frame as not updated (`LastPresentTime` 0), so it has to wait for the screen to change. And by default only four programs can use it at once. For recording (#97) this may turn out differently.
+**Why GDI.** One call covers every monitor, so nothing has to be put together from parts. It draws no border, asks for nothing and needs no GPU. Duplication is faster with a device kept ready, but 19 ms don't matter for one picture. In all 20 runs Windows also marked its first frame as not updated (`LastPresentTime` 0), so it has to wait for the screen to change. And by default only four programs can use it at once. For recording it turned out differently (D130).
 
 **HDR.** GDI gives 8 bits per colour. The other two can give more, but PNG and JPEG files here have 8 bits too. How an HDR screen looks in the picture is not checked.
 
@@ -920,7 +920,7 @@ The keys in the second column were tried with `MessageBoxW` on a desktop that is
 
 **Every toast has its own tag.** Windows replaces a toast by the next one with the same tag. With one tag for all, a prompt that is taken back late, or a second daemon, could have taken away somebody else's.
 
-**No question without a use.** `record_start` and `extract_frames` don't work on Windows yet, so an agent gets `unsupported_platform` before the user is asked. A yes would have been for nothing, and it would have been remembered.
+**No question without a use.** `record_start` and `extract_frames` don't work on Windows yet, so an agent gets `unsupported_platform` before the user is asked. A yes would have been for nothing, and it would have been remembered. *`record_start` works and asks since D130.*
 
 **The crate** is `windows` 0.62.2, because toasts are WinRT, which `windows-sys` doesn't have. It was in `Cargo.lock` already.
 
@@ -929,6 +929,64 @@ The keys in the second column were tried with `MessageBoxW` on a desktop that is
 The PC was also locked while a prompt was up. The lock screen showed a notification from Pinakin with only the word "Private" in it, and no buttons. How much it shows there is one of Windows' settings, so a yes from the lock screen still doesn't count. The agent got `approval_timeout` after 60 s, and the notification was gone. A second agent asked while the PC was locked and had to wait for the first prompt to end; then it got `approval_unavailable`, because the PC was still locked.
 
 With Claude Code 2.1.334 as the agent, Deny gave it `consent_denied` and Allow gave it the picture. Its next request came through without a prompt.
+
+## Recording on Windows (2026-12-29)
+
+### D130. Windows records with Windows.Graphics.Capture and Media Foundation
+On Windows, `Recorder` takes pictures of the monitor from Windows.Graphics.Capture and gives them to Media Foundation's sink writer, which encodes H.264 and writes the MP4 (`crates/core/src/windows/recorder.rs`). Both come with Windows, so there is nothing to install. The other candidate in #97, GStreamer, would have to be installed first. What Linux and Windows share is in `crates/core/src/video.rs`: the crop, the bitrate and the length of a fragment.
+
+**Where the pictures come from.** There were three ways, tried on one PC: Windows 11 26H2 (build 26300), with one 2560×1600 monitor at 125 percent and 240 Hz on an Intel GPU, and an NVIDIA RTX 5060 without a monitor. Each ran for 10 s at 30 fps, while a small square on the screen kept changing.
+
+| | Windows.Graphics.Capture | Desktop duplication | GDI |
+| --- | --- | --- | --- |
+| Needs at least | Windows 10 version 1903 | Windows 8 | Windows 2000 |
+| One picture, median | 1.0 ms | 1.1 ms | 40 ms |
+| CPU for the pictures, of one core | 3.4% | 4.5% | 42% |
+| CPU with the Intel encoder | 11.9% | 10.5% | 54% |
+| New pictures for 301 frames | 299 | 291 | 249 |
+| When nothing changes | no new picture | no new picture | the same picture again |
+| The last change before the screen goes still | in the picture, 40 of 40 times | in the picture, 40 of 40 times | not tried |
+| The pointer | in the picture | in the picture here, but Windows can also hand it out apart from it, in three formats | missing |
+| A monitor that is turned | not tried | the picture is sideways, and we would have to turn it | not tried |
+| Border around the monitor | none on Windows 11, yellow on Windows 10 | none | none |
+| From a desktop that isn't on the screen | works, and shows the user's desktop | "Access is denied" | "Access is denied" (D126) |
+| With the NVIDIA GPU | works | no, only with the GPU that drives the monitor | uses no GPU |
+
+The minimum versions, the formats of the pointer, the turned monitor, the border on Windows 10 and the GPU that duplication needs are from Microsoft's docs. The rest was measured.
+
+**Why Windows.Graphics.Capture.** GDI is too slow: one picture takes longer than the 33 ms that a frame has. The other two cost about the same. But duplication would leave more to us: drawing the pointer when Windows hands it out apart, turning the picture of a turned monitor, and opening it again after every UAC prompt, lock and change of resolution. On this PC the pointer was always in the picture already, so the code that draws it couldn't have been tried. The price is Windows 10: there Windows draws a yellow border around the monitor while it is recorded, and nothing can switch it off. It isn't in the video. On Windows 11 Pinakin asks for none, and that works without a question to the user: 8651 of the 49,776 pixels at the edge of the screen were yellow without asking, and none after.
+
+**Colours.** The sink writer turns the pictures into BT.709 with the limited range, on the GPU if it can, and the file says so. Left alone, it took BT.601 for a video of 640×360, and still wrote BT.709 into the file. So the type between the two steps is set by hand. A test compares red, green, blue, white and black in Y, Cb and Cr. Each is off by at most 3 of 255, with the GPU, with Windows' own encoder and without a GPU.
+
+**Encoders.** The sink writer picks the encoder of the GPU that drives the monitor, so the pictures never leave it. If that one refuses, Windows' own encoder does it on the CPU. The settings are those of Linux (D33): 8000 kbit/s at 30 fps, and a key frame every 2 s. The bitrate may vary, though. At a constant one the Intel encoder used 3 MB for 4 s of a pattern that hardly changes, and at a variable one 21 KB. There are no B-frames: with them, Windows' own encoder started the video one frame late.
+
+Both encoders refused 5120×2880 pixels. Windows' own one keeps to level 5.2 of H.264, which is 4096×2304 up to 56 fps, and refused anything above that. So the full size is tried first, and if nobody takes it, the video is scaled down to level 5.2: a 5120×2880 monitor gives 4096×2304. Windows' own encoder also refused frames of 32×32 pixels, so a region has to be at least 48×48 on Windows (D59).
+
+**Time.** Windows only reports changes. So at every step of the clock a frame is written, with the last picture if there is no new one. Frame `n` starts `n / fps` seconds after the first one. That is never added up, so nothing drifts. If a frame comes late, the ones it came too late for are left out, and the one before stays on longer. The sink writer would fill such a gap with frames of its own. That is switched off, because it gives an encoder that is too slow even more to do.
+
+**A recording that is cut off** plays up to its last fragment of one second, as on Linux (D42). The daemon was killed 9.0 s after the start, and the file had 8.0 s. The PC was busy with a build then, and one second had 12 frames instead of 30. It still lasted a second. A test copies the file while it is written, and reads the copy with Windows' own reader. The reader plays it, but doesn't know its length.
+
+**When it ends.**
+- `toggle`, `private on` and a stopping daemon finish the file. That took 0.1 to 0.2 s.
+- If the monitor is unplugged or gets another resolution, the recording ends by itself and the file is complete. The next `toggle` reports it (D31).
+- While the PC is locked, the video shows the lock screen, and nothing from behind it. The page for the PIN and a UAC prompt have a desktop of their own. While one of them is open, the last picture from before stays in the video. Windows itself would go on: while an empty desktop was on the screen for a second, its pictures still showed what changed on the desktop behind it. A screenshot fails there (D126), so a recording doesn't look there either. A recording can't start then: the error is `no_display`.
+- If the GPU is reset, the encoder is gone with it. The file is finished if that still works. If not, it is kept when it has at least the first two seconds, and the error says where it is.
+- A `Recorder` that is dropped stops too, so the thread that captures never outlives its owner.
+- Nothing waits forever: a start gets 30 s, the first picture 5 s, and the end of the file 10 s. On this PC a start took 1.1 s, nearly all of it for the Intel encoder, and 3 s the first time.
+
+**Which monitor.** Windows has no dialog to choose one in. Without `--display` or `--region`, `toggle` records the main monitor, and `status` names it. One recording shows one monitor, as on Linux (D26), so there is no video of all monitors together.
+
+**Windows without Media Foundation.** The N editions come without it, and so does Windows Server. If `pinakin.exe` imported its DLLs, it wouldn't start there at all, not even for a screenshot. So they are loaded when a recording starts. Without them the error is `encoder_unavailable`, and it names the Media Feature Pack. A test makes sure that `pinakin.exe` doesn't import them.
+
+**Agents.** `record_start` asks now, like `screenshot` (D127). `extract_frames` still answers `unsupported_platform` (#98).
+
+**The crate** is `windows` 0.62, which came in with D127. Nearly all of this is COM, and `windows-sys` has no COM interfaces.
+
+**CI** installs Media Foundation on the Windows runner, because Windows Server comes without it. The tests that record skip themselves if it's missing.
+
+**Checked** on the PC above. A window with a running clock, colours and text was recorded for 20 s and played in Windows' Media Player: everything was sharp, and while 10.98 s went by, the clock in the video went on by 10.96 s. Read back from the file, the clock was at most 13 ms off from the time of its frame in all 595 frames, and the colours at most 2 of 255. With the PC locked, a recording went on through the lock screen, the page for the PIN and back to the desktop, and showed what is written above. On that page, a new recording and a screenshot failed with `no_display`. A UAC prompt was not tried.
+
+Of the other files only the numbers were read. 20 s of the whole monitor at 30 fps gave 601 frames and 20.03 s, with none left out, in 3.1 MB. The daemon used 7.6% of a core. 5 minutes gave 9002 frames and 300.07 s, 300.0 s by the clock, again with none left out, at 9.0% of a core, and the memory levelled off. `--region 100,100,401,301` at 60 fps gave 500×376 pixels. The Intel encoder ran in all of these. A trial program recorded the same monitor with the NVIDIA GPU: Windows picked "Microsoft AVC DX12 Encoder HMFT", and it took 9.6% of a core. Pinakin itself always takes the GPU that drives the monitor. Not checked: several monitors, a turned one, unplugging one or changing its resolution, HDR, a GPU reset, Remote Desktop, an N edition, an AMD GPU and Windows 10.
 
 ## Open issues
 

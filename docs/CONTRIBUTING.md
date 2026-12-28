@@ -44,7 +44,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all                 # format; settings in rustfmt.toml
 ```
 
-CI runs `cargo fmt --all --check`, the clippy line above and `cargo test --workspace` on every pull request, on Ubuntu 24.04. It also uploads test builds of the `pinakin` CLI for Windows and macOS. These builds are unsigned test builds, not releases. Download them from the workflow run's artifacts if you want to try Pinakin on those systems. On macOS, run `chmod +x pinakin` after you download the build. On Windows, `pinakin shot` works. Recording there, and any capture on macOS, returns `unsupported_platform`.
+CI runs `cargo fmt --all --check`, the clippy line above and `cargo test --workspace` on every pull request, on Ubuntu 24.04. It also uploads test builds of the `pinakin` CLI for Windows and macOS. These builds are unsigned test builds, not releases. Download them from the workflow run's artifacts if you want to try Pinakin on those systems. On macOS, run `chmod +x pinakin` after you download the build. On Windows, `pinakin shot` and `pinakin toggle` work. `extract_frames` there, and any capture on macOS, returns `unsupported_platform`.
 
 ### Packages
 

@@ -1,8 +1,8 @@
 //! The daemon over its real channel, on every system: a Unix socket, or a
 //! named pipe on Windows (D113). Nothing here needs a portal, so CI runs it
-//! on Windows and macOS too. Windows takes real screenshots here (D126) and
-//! shows one real approval prompt (D127); what a system can't capture answers
-//! `unsupported_platform`.
+//! on Windows and macOS too. Windows takes real screenshots here (D126), shows
+//! two real approval prompts (D127) and records a test pattern (D130); what a
+//! system can't capture answers `unsupported_platform`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -217,8 +217,8 @@ async fn windows_takes_screenshots_unless_private_mode_is_on() {
     task.await.unwrap();
 }
 
-/// Shows a real prompt for a moment. Nobody answers it, so the agent gets
-/// nothing, and the prompt is taken back (D127).
+/// Shows real prompts for a moment. Nobody answers them, so the agent gets
+/// nothing, and the prompts are taken back (D127).
 #[cfg(windows)]
 #[tokio::test(flavor = "multi_thread")]
 async fn windows_asks_before_an_agent_captures() {
@@ -234,8 +234,19 @@ async fn windows_asks_before_an_agent_captures() {
     let mut opts = options(tmp.path());
     opts.approval_timeout = Duration::from_secs(1);
     let (socket, stop, task) = serve(ready(opts));
-    let shot = Request::Screenshot(ScreenshotArgs { display: Some("DP-1".into()), ..Default::default() });
-    let reply = client::call(&socket, &shot.by(Client::agent("claude-code", "screenshot"))).await.unwrap();
+    let display = Some("DP-1".to_owned());
+    // A region that is too small fails before anybody is asked.
+    let small = Rect { x: 0, y: 0, width: 40, height: 40 };
+    let bad = Request::RecordStart(RecordArgs { region: Some(small), ..Default::default() });
+    let bad = client::call(&socket, &bad.by(Client::agent("claude-code", "x"))).await.unwrap();
+    let mut replies = Vec::new();
+    for request in [
+        Request::Screenshot(ScreenshotArgs { display: display.clone(), ..Default::default() }),
+        Request::RecordStart(RecordArgs { display, ..Default::default() }),
+    ] {
+        let request = request.by(Client::agent("claude-code", "x"));
+        replies.push(client::call(&socket, &request).await.unwrap());
+    }
     let shown = || {
         ToastNotificationManager::History()
             .and_then(|all| all.GetHistoryWithId(h!("io.github.youngoat911.pinakin"))?.Size())
@@ -251,13 +262,110 @@ async fn windows_asks_before_an_agent_captures() {
     // The daemon wrote it, and this PC may have no other use for it.
     assert!(named || reg(&["delete", key, "/f"]), "{key} is still there");
 
-    let Response::Error(e) = reply else { panic!("an agent got in unasked: {reply:?}") };
-    assert!(!tmp.path().join("shots").exists(), "an agent took a screenshot");
-    match e.code.as_str() {
-        "approval_timeout" => assert_eq!(left.unwrap(), 0, "the prompt is in the notification centre"),
-        "approval_unavailable" => eprintln!("skipped, there can be no prompt here: {}", e.message),
-        code => panic!("{code}: {}", e.message),
+    assert!(matches!(&bad, Response::Error(e) if e.code == "invalid_region"), "{bad:?}");
+    let captures = ["shots", "videos"].map(|dir| tmp.path().join(dir));
+    assert!(captures.iter().all(|dir| !dir.exists()), "an agent captured something");
+    for reply in replies {
+        let Response::Error(e) = reply else { panic!("an agent got in unasked: {reply:?}") };
+        match e.code.as_str() {
+            "approval_timeout" => {
+                assert_eq!(left.as_ref().ok(), Some(&0), "a prompt is in the notification centre")
+            }
+            "approval_unavailable" => eprintln!("skipped, there can be no prompt here: {}", e.message),
+            code => panic!("{code}: {}", e.message),
+        }
     }
+}
+
+/// Records the test pattern, never the screen of the machine that runs this.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn windows_records_until_somebody_stops_it() {
+    use pinakin_daemon::protocol::{SavedRecording, StopArgs};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let videos = tmp.path().join("videos");
+    let (socket, stop, task) = serve(ready(options(tmp.path())));
+    let record = async |args: RecordArgs| client::call(&socket, &Request::RecordStart(args)).await.unwrap();
+    let started = |reply: Response| match reply {
+        Response::Ok(Reply::RecordingStarted(r)) => r,
+        other => panic!("{other:?}"),
+    };
+    let end = async |id: Option<String>| {
+        client::call(&socket, &Request::RecordStop(StopArgs { id })).await.unwrap()
+    };
+    let code = |reply: Response| match reply {
+        Response::Error(e) => e.code,
+        Response::Ok(reply) => panic!("worked: {reply:?}"),
+    };
+    // Its index is the last thing that is written.
+    let whole = |path: &Path| std::fs::read(path).unwrap().windows(4).any(|kind| kind == b"mfra");
+    let check = |saved: &SavedRecording, at_least: f64| {
+        assert!((at_least..at_least + 5.0).contains(&saved.duration_secs), "{saved:?}");
+        assert_eq!(std::fs::metadata(&saved.path).unwrap().len(), saved.size_bytes);
+        assert!(whole(&saved.path), "{} has no end", saved.path.display());
+    };
+
+    let first = match record(RecordArgs::default()).await {
+        // The core tests are strict about this where there is one.
+        Response::Error(e) if e.code == "encoder_unavailable" => return eprintln!("skipped: {}", e.message),
+        reply => started(reply),
+    };
+    assert_eq!((first.path.parent(), first.fps), (Some(videos.as_path()), 30));
+    let Reply::Status(status) = ok(&socket, Request::Status).await else { panic!("not a status") };
+    assert_eq!(status.recordings.len(), 1);
+    assert_eq!((&status.recordings[0].id, &status.recordings[0].path), (&first.id, &first.path));
+    // There is only this one, so it is the main one.
+    assert_eq!(status.active[0].target, "display DP-1");
+
+    assert_eq!(code(record(RecordArgs::default()).await), "already_recording");
+    assert_eq!(code(end(Some("another".into())).await), "unknown_recording");
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    let Response::Ok(Reply::RecordingSaved(saved)) = end(Some(first.id.clone())).await else {
+        panic!("not saved")
+    };
+    assert_eq!((&saved.id, &saved.path), (&first.id, &first.path));
+    check(&saved, 1.2);
+    assert_eq!(code(end(None).await), "not_recording");
+    let Reply::Status(status) = ok(&socket, Request::Status).await else { panic!("not a status") };
+    assert!(status.recordings.is_empty() && status.active.is_empty(), "{status:?}");
+
+    let region = |x, y, width, height| Some(Rect { x, y, width, height });
+    let display = || Some("DP-1".to_owned());
+    for (args, want) in [
+        (RecordArgs { region: region(0, 0, 40, 200), ..Default::default() }, "invalid_region"),
+        (RecordArgs { region: region(1900, 0, 200, 200), ..Default::default() }, "invalid_region"),
+        (RecordArgs { display: Some("DP-2".into()), ..Default::default() }, "no_display"),
+        (
+            RecordArgs { display: display(), region: region(0, 0, 90, 90), ..Default::default() },
+            "invalid_request",
+        ),
+        (RecordArgs { fps: Some(121), ..Default::default() }, "invalid_request"),
+        (RecordArgs { dir: Some("videos".into()), ..Default::default() }, "invalid_request"),
+    ] {
+        assert_eq!(code(record(args.clone()).await), want, "{args:?}");
+    }
+    assert_eq!(std::fs::read_dir(&videos).unwrap().count(), 1, "a refused recording left a file");
+
+    // Private mode ends a recording, and lets no new one start.
+    let args = RecordArgs { region: region(100, 100, 201, 121), fps: Some(10), ..Default::default() };
+    let second = started(record(args.clone()).await);
+    let Reply::Status(status) = ok(&socket, Request::Status).await else { panic!("not a status") };
+    assert_eq!(status.active[0].target, "region 100,100 201x121");
+    let on = Request::SetPrivateMode(PrivateArgs { on: Some(true) });
+    let Reply::PrivateMode(state) = ok(&socket, on).await else { panic!("not private mode") };
+    let saved = state.stopped.expect("private mode stops it");
+    assert_eq!(saved.path, second.path);
+    check(&saved, 0.0);
+    assert_eq!(code(record(args).await), "private_mode");
+    ok(&socket, Request::SetPrivateMode(PrivateArgs { on: Some(false) })).await;
+
+    // So does the end of the daemon.
+    let last = started(record(RecordArgs { display: display(), ..Default::default() }).await);
+    stop.send(()).unwrap();
+    task.await.unwrap();
+    assert!(whole(&last.path), "{} has no end", last.path.display());
+    assert_eq!(std::fs::read_dir(&videos).unwrap().count(), 3);
 }
 
 /// Without a capture backend, capture fails cleanly and the daemon stays up.
@@ -269,19 +377,23 @@ async fn capture_is_unsupported_here() {
     let tmp = tempfile::tempdir().unwrap();
     let (socket, stop, task) = serve(ready(options(tmp.path())));
 
-    let requests = [
-        #[cfg(not(windows))]
-        Request::Screenshot(ScreenshotArgs::default()),
-        #[cfg(not(windows))]
-        Request::SelectFreeze,
-        Request::RecordStart(RecordArgs::default()),
-    ];
     // An agent gets the same answer. On Windows the user would be asked first,
     // for something that can't be done.
+    let agent = |request: Request| request.by(Client::agent("claude-code", "x"));
     let frames = FramesArgs { path: "a.mp4".into(), ..Default::default() };
-    let agents = [Request::RecordStart(RecordArgs::default()), Request::ExtractFrames(frames)]
-        .map(|request| request.by(Client::agent("claude-code", "x")));
-    for request in requests.into_iter().map(|request| request.by(Client::user("cli"))).chain(agents) {
+    #[cfg_attr(windows, expect(unused_mut))]
+    let mut requests = vec![agent(Request::ExtractFrames(frames))];
+    #[cfg(not(windows))]
+    {
+        let user = |request: Request| request.by(Client::user("cli"));
+        requests.extend([
+            user(Request::Screenshot(ScreenshotArgs::default())),
+            user(Request::SelectFreeze),
+            user(Request::RecordStart(RecordArgs::default())),
+            agent(Request::RecordStart(RecordArgs::default())),
+        ]);
+    }
+    for request in requests {
         match client::call(&socket, &request).await.unwrap() {
             Response::Error(e) => assert_eq!(e.code, "unsupported_platform", "{request:?}: {}", e.message),
             Response::Ok(reply) => panic!("{request:?} worked: {reply:?}"),

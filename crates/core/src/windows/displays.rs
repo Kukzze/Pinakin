@@ -17,6 +17,18 @@ use crate::geometry::{Display, Rect};
 
 /// Lists the monitors: the primary one first, the others by position.
 pub fn query() -> Result<Vec<Display>> {
+    let mut displays = monitors()?.into_iter().map(|(_, display)| display).collect::<Vec<_>>();
+    sort(&mut displays);
+    Ok(displays)
+}
+
+/// Windows' handle for the monitor that [`query`] calls `name`.
+pub(crate) fn find(name: &str) -> Result<HMONITOR> {
+    let found = monitors()?.into_iter().find(|(_, display)| display.name == name);
+    found.map(|(monitor, _)| monitor).ok_or_else(|| Error::NoDisplay(format!("no display named {name:?}")))
+}
+
+fn monitors() -> Result<Vec<(HMONITOR, Display)>> {
     let _pixels = RealPixels::on_this_thread()?;
     let mut monitors: Vec<HMONITOR> = Vec::new();
     // SAFETY: `add_monitor` takes the address of `monitors`, and Windows
@@ -27,9 +39,7 @@ pub fn query() -> Result<Vec<Display>> {
     if listed == 0 || monitors.is_empty() {
         return Err(Error::NoDisplay("Windows reported no monitors".into()));
     }
-    let mut displays = monitors.into_iter().map(describe).collect::<Result<Vec<_>>>()?;
-    sort(&mut displays);
-    Ok(displays)
+    monitors.into_iter().map(|monitor| Ok((monitor, describe(monitor)?))).collect()
 }
 
 /// Makes this thread see physical pixels. `pinakin.exe` doesn't tell Windows
@@ -57,7 +67,7 @@ impl Drop for RealPixels {
 
 /// Called by `EnumDisplayMonitors` for each monitor.
 unsafe extern "system" fn add_monitor(monitor: HMONITOR, _: HDC, _: *mut RECT, monitors: LPARAM) -> BOOL {
-    // SAFETY: `query` passed the address of its `Vec`, and doesn't touch it
+    // SAFETY: `monitors` passed the address of its `Vec`, and doesn't touch it
     // until the last monitor is in.
     unsafe { &mut *(monitors as *mut Vec<HMONITOR>) }.push(monitor);
     1 // Go on to the next one.

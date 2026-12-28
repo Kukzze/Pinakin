@@ -29,11 +29,14 @@ or sandbox without access to your session, or on another machine.
   recording.
 - On Windows there is no portal: Pinakin reads the screen itself, and
   Windows doesn't ask you first. Pinakin does: the approval prompt, private
-  mode, the scope rule and the audit log work as described below.
+  mode, the scope rule and the audit log work as described below. While the PC
+  is locked, captures show the lock screen. While Windows asks for your PIN or
+  password, or a UAC prompt is open, Pinakin takes no pictures: a recording
+  that is running shows the last one until you are back.
 - Screenshots are saved to `~/Pictures/Pinakin/` and recordings to
   `~/Videos/Pinakin/` (configurable). On Windows, OneDrive may back up your
-  Pictures folder, and then it uploads your screenshots too. Set
-  `screenshot_dir` to another folder to keep them on the PC.
+  Pictures and Videos folders, and then it uploads your captures too. Set
+  `screenshot_dir` and `video_dir` to other folders to keep them on the PC.
 - To select an area (`pinakin-app --select`), the daemon first takes one
   screenshot of the whole desktop, the "frozen frame", for the overlay to
   show. It stays in `$XDG_RUNTIME_DIR/pinakin/frozen/`, readable only by
@@ -89,9 +92,9 @@ answer. While the PC is locked, Pinakin doesn't ask, and a press on Allow on
 the lock screen doesn't count.
 
 Requests that ask: `screenshot`, `record_start`, `latest_screenshots`,
-`list_captures` and `extract_frames`. On Windows, `record_start` and
-`extract_frames` don't work yet, and fail without asking. Requests that never
-ask: `list_displays`, `record_status` and `record_stop`.
+`list_captures` and `extract_frames`. On Windows, `extract_frames` doesn't
+work yet, and fails without asking. Requests that never ask: `list_displays`,
+`record_status` and `record_stop`.
 
 | Value | What it does |
 | --- | --- |
@@ -126,4 +129,6 @@ program running as you, so treat it as a record, not as proof.
 
 The tray icon is red while recording and violet in private mode. Home shows
 what is being captured and for which client, as does `pinakin status`.
-Your compositor may show its own screen-sharing indicator as well.
+Your compositor may show its own screen-sharing indicator as well. The app
+doesn't run on Windows yet, so there only `pinakin status` shows a recording.
+Windows 10 also draws a yellow border around a monitor that is recorded.

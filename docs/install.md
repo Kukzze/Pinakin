@@ -114,9 +114,11 @@ install -Dm755 target/release/pinakin target/release/pinakin-app -t ~/.local/bin
 
 `pinakin shot` takes a screenshot of the whole desktop, every monitor in one
 picture, as PNG or JPEG. With `--display DISPLAY1` or `--region X,Y,W,H` it
-saves only that part. Recording and the desktop app don't work yet.
-Screenshots were tested on Windows 11 26H2 with one 2560×1600 monitor at 125
-percent. It needs Windows 10 version 1703 or later.
+saves only that part. `pinakin toggle` records the main monitor, or what
+`--display` or `--region` names, as MP4 (H.264), and stops when you run it
+again. The desktop app doesn't work yet. Both were tested on Windows 11 26H2
+with one 2560×1600 monitor at 125 percent. Screenshots need Windows 10 version
+1703 or later, and recordings version 1903.
 
 1. Install Rust from [rustup](https://rustup.rs). It offers to install the
    Visual Studio build tools, which you need too.
@@ -135,15 +137,29 @@ percent. It needs Windows 10 version 1703 or later.
    target\release\pinakin.exe shot --format jpg --dir C:\shots
    ```
 
-Screenshots go to `Pinakin` in your Pictures folder. If OneDrive backs up
-that folder, it uploads them too. To keep them on the PC, set
-`screenshot_dir` in `%APPDATA%\pinakin\config.toml` to another folder. Put a
-path with backslashes in single quotes: `screenshot_dir = 'C:\shots'`.
+4. Record the screen. The first command starts a recording, and the second one
+   stops it and prints how long it is:
+
+   ```powershell
+   target\release\pinakin.exe toggle
+   target\release\pinakin.exe toggle
+   ```
+
+Screenshots go to `Pinakin` in your Pictures folder, and recordings to
+`Pinakin` in your Videos folder. If OneDrive backs up these folders, it uploads
+them too. To keep them on the PC, set `screenshot_dir` and `video_dir` in
+`%APPDATA%\pinakin\config.toml` to other folders. Put a path with backslashes
+in single quotes: `screenshot_dir = 'C:\shots'`.
+
+On Windows 10, Windows draws a yellow border around the monitor while it is
+recorded. It isn't in the video. The N editions of Windows can't record until
+you add the "Media Feature Pack" under Settings > Optional features, and
+restart.
 
 The daemon keeps running in the background. `pinakin.exe status` prints its
 pid, and `Stop-Process -Id` with that pid stops it.
 
-AI agents can take screenshots too ([mcp.md](mcp.md)). The first time, a
+AI agents can take screenshots and record too ([mcp.md](mcp.md)). The first time, a
 notification asks you to allow it, so notifications must be on
 ([privacy.md](privacy.md#approval)). For that, Pinakin writes one key with its
 name into your registry. The key stays there until you remove it:

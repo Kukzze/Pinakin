@@ -68,10 +68,10 @@ client's own documentation.
 | `approval_unavailable` | No notification server with buttons is running. On Windows: notifications are off, or the PC is locked | Start one, or turn notifications on. Or see `agent_approval` in privacy.md |
 | `private_mode` | Private mode is on | Turn it off: `pinakin private off` |
 | `portal_denied` / `portal_cancelled` | The share dialog was refused or closed | Try again and pick a screen |
-| `encoder_unavailable` | No H.264 encoder works | Install the package the message names |
+| `encoder_unavailable` | No H.264 encoder works | Install what the message names |
 | `daemon_unavailable` | The daemon didn't start within 5 s | Run `pinakin daemon --verbose` to see why |
 | `daemon_untrusted` | On Windows: another user serves the daemon's pipe, or Pinakin couldn't check who does. It sent nothing | End the process the message names, or restart Windows, then try again |
-| `unsupported_platform` | This system can't do that yet. Windows takes screenshots but doesn't record, and macOS captures nothing | See [#15](https://github.com/youngoat911/pinakin/issues/15) |
+| `unsupported_platform` | This system can't do that yet. Windows has no `extract_frames`, and macOS captures nothing | See [#15](https://github.com/youngoat911/pinakin/issues/15) |
 
 ## Checking it end to end
 
