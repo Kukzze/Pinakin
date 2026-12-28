@@ -687,6 +687,8 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 
 **Starting and stopping the daemon.** systemd is tried only on Linux. On Windows the detached daemon gets its own process group (`CREATE_NEW_PROCESS_GROUP`), so Ctrl+C in the caller's console doesn't reach it, and no console window (`CREATE_NO_WINDOW`). The values come from windows-sys 0.61.2. It stops on Ctrl+C, Ctrl+Break, the console closing or Windows shutting down.
 
+**On Windows the daemon inherits no handles (2026-12-28).** `Command` passes on every inheritable handle, whatever stdin, stdout and stderr are set to. So a daemon started by the CLI kept the pipe open through which a script read the CLI's output, and the script waited until the daemon stopped. Taking the inherit flag off the CLI's own three handles was not enough: `cmd` and PowerShell also hand down the pipe for the script's own output, so whoever read that still waited. The daemon is therefore started with `CreateProcessW` and without inheriting anything. Rust 1.101 has `CommandExt::inherit_handles` for this, but this crate supports 1.89.
+
 **Tests and CI.**
 - The integration tests with the mock portal need `dbus-daemon`, so they are Linux-only (`#![cfg(target_os = "linux")]`).
 - A new test, `crates/daemon/tests/ipc.rs`, runs the daemon over its real socket or pipe on every system:
@@ -908,7 +910,7 @@ The first three rows are from Microsoft's docs, which mention a border only for 
 - **O23.** *Closed by D107.*
 - **O24. The release workflow hasn't run on a tag.** Dry runs cover everything up to the release files (D100), but the `attest` and `release` jobs run only on a tag, so they first run on the first real one. Check the draft before publishing it (`docs/releasing.md`).
 - **O25.** *Closed by D124.* Before a Windows client sends anything, it checks that the pipe's server runs as the same user: `GetNamedPipeServerProcessId`, then that process's token.
-- **O26. Windows and macOS are barely tested on real machines (D113).** CI builds them and runs the portable tests. Screenshots on Windows were checked on one PC with one monitor (D126). Two things are open on Windows. Does a daemon started by an MCP host inside a job object stop when the host closes the job? And a daemon started by the CLI keeps the CLI's output open, so a script that reads the output of the first command waits until the daemon stops.
+- **O26. Windows and macOS are barely tested on real machines (D113).** CI builds them and runs the portable tests. Screenshots on Windows were checked on one PC with one monitor (D126). One question is open on Windows: does a daemon started by an MCP host inside a job object stop when the host closes the job?
 
 ## Manual M3 check
 
