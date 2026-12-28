@@ -2,13 +2,13 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use pinakin_core::{ImageFormat, Rect};
+use pinakin_core::{Config, ImageFormat, Rect};
 use pinakin_daemon::client::{self, ClientError, START_TIMEOUT};
 use pinakin_daemon::protocol::{
     ActivityKind, Client, ClientKind, PrivateArgs, RecordArgs, Reply, Request, Response, ScreenshotArgs,
     StopArgs,
 };
-use pinakin_daemon::server::{self, Options, Started};
+use pinakin_daemon::server::{self, Options, StartError, Started};
 
 /// Wayland screen recorder and screenshot tool.
 #[derive(Debug, Parser)]
@@ -40,6 +40,19 @@ enum Command {
     Daemon,
     /// Show whether the daemon is running.
     Status,
+    /// Show where the config file is, or check it for mistakes. Never starts the daemon.
+    Config {
+        #[command(subcommand)]
+        command: ConfigCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ConfigCommand {
+    /// Print where the config file is, or would be if there is none.
+    Path,
+    /// Check the config file, and say where the first mistake is.
+    Check,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -132,6 +145,7 @@ async fn main() -> ExitCode {
         Command::Mcp => mcp(cli.verbose).await,
         Command::Daemon => daemon().await,
         Command::Status => status().await,
+        Command::Config { command } => config(command),
     }
 }
 
@@ -300,6 +314,21 @@ async fn status() -> ExitCode {
         }
         Err(e) => fail(e.code(), e),
     }
+}
+
+fn config(command: ConfigCommand) -> ExitCode {
+    let Some(path) = Config::default_path() else {
+        return fail("io", StartError::NoConfigDir);
+    };
+    match command {
+        ConfigCommand::Path => println!("{}", path.display()),
+        ConfigCommand::Check => match Config::load(&path) {
+            Ok(_) if path.exists() => println!("ok"),
+            Ok(_) => println!("ok (no config file, so the defaults apply)"),
+            Err(e) => return fail(e.code(), e),
+        },
+    }
+    ExitCode::SUCCESS
 }
 
 async fn daemon() -> ExitCode {
