@@ -41,6 +41,7 @@ cargo run -p pinakin-cli -- daemon --verbose
 cargo run -p pinakin-app        # the desktop app (needs WebKitGTK)
 cargo test --workspace          # everything, including the app
 cargo clippy --workspace --all-targets -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps   # CI runs this too
 cargo fmt --all                 # format; settings in rustfmt.toml
 ```
 
@@ -90,7 +91,7 @@ Everything goes through the daemon, which owns the portal sessions and recording
 2. **Write tests with the code.** Unit tests go next to the code. Integration tests go in `crates/daemon/tests/` and `crates/mcp/tests/`. Use the mocked portal, so tests don't need a real session. The mock needs `dbus-daemon`, so those tests run on Linux only. `crates/daemon/tests/ipc.rs` runs on every system.
 3. **Record choices.** If the plan is unclear and you have to pick, use the simplest option that works, and add an entry to `docs/decisions.md`.
 4. **Check on a real session** when you change capture, recording, portals, the tray or keybinds. Say in the pull request which distro and compositor you used.
-5. **Run the checks.** Run `cargo fmt --all`, `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` before you push. CI runs them too. On Windows or macOS, leave out `--workspace`: the app builds on Linux only for now.
+5. **Run the checks.** Run `cargo fmt --all`, `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` before you push, and the `cargo doc` line above if you changed doc comments. CI runs them all. On Windows or macOS, leave out `--workspace`: the app builds on Linux only for now.
 
 ### Rules that keep Pinakin trustworthy
 

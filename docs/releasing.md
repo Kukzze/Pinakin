@@ -5,9 +5,9 @@ A release starts with a tag. Pushing a tag such as `v0.1.0` runs
 
 1. checks that the tag and every file that names the version agree
    (`packaging/check-version.sh`);
-2. runs CI (formatting, clippy, every test) and the package workflow: the
-   source tarball, then a package for each distro, each built and
-   install-tested in a clean container of that distro;
+2. runs CI (formatting, clippy, API docs, every test) and the package
+   workflow: the source tarball, then a package for each distro, each built
+   and install-tested in a clean container of that distro;
 3. only if all of that passes, collects the release files, writes
    `SHA256SUMS` and the release notes, makes a signed build attestation for
    each file, and uploads them to a **draft** release.
@@ -94,6 +94,7 @@ or Debian stable.
 packaging/check-version.sh v0.1.0
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 cargo test --workspace --locked
 ```
 
