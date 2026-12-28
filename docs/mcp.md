@@ -37,16 +37,19 @@ client's own documentation.
 
 ## Tools
 
-| Tool | What it does |
-| --- | --- |
-| `list_displays` | Lists monitors with their name, position, size and scale |
-| `screenshot` | Captures a display or a region, and returns the image |
-| `record_start` / `record_stop` | Starts and stops a recording of a display or region |
-| `record_status` | Lists active recordings |
-| `latest_screenshots` | Returns recent screenshots as images (default 5) |
-| `list_captures` | Lists recent screenshots and recordings |
-| `extract_frames` | Returns frames of a Pinakin recording at given times |
+| Tool | What it does | Read-only |
+| --- | --- | --- |
+| `list_displays` | Lists monitors with their name, position, size and scale | Yes |
+| `screenshot` | Captures a display or a region, and returns the image | No, saves a file |
+| `record_start` / `record_stop` | Starts and stops a recording of a display or region | No, saves a file |
+| `record_status` | Lists active recordings | Yes |
+| `latest_screenshots` | Returns recent screenshots as images (default 5) | Yes |
+| `list_captures` | Lists recent screenshots and recordings | Yes |
+| `extract_frames` | Returns frames of a Pinakin recording at given times | Yes |
 
+- The last column is also in each tool's MCP annotations, where a client can
+  use it to decide how carefully to ask you. Those are only hints: they
+  don't replace private mode, scope or approval.
 - Agents must pass a `display` or `region`, unless you set
   `agent_full_display = true`. A good first call is `list_displays`.
 - Images sent to the agent are scaled to at most 1920 px on the longer
