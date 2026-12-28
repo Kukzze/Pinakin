@@ -99,14 +99,6 @@ async fn plan(args: &RecordArgs, state: &State) -> Result<Plan, ErrorReply> {
     }
 
     let region = args.region.expect("checked above");
-    if region.width < MIN_REGION || region.height < MIN_REGION {
-        return Err(ErrorReply::new(
-            "invalid_region",
-            format!(
-                "invalid region: {region} is too small to record; use at least {MIN_REGION}x{MIN_REGION}"
-            ),
-        ));
-    }
     if displays.is_empty() {
         return Err(ErrorReply::new("no_display", "the compositor reported no displays"));
     }
@@ -121,6 +113,32 @@ async fn plan(args: &RecordArgs, state: &State) -> Result<Plan, ErrorReply> {
         expected: Some((d.name.clone(), d.logical)),
         crop: Some(Crop { target: region, bounds: d.logical }),
     })
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn validate_args(args: &RecordArgs) -> Result<(), ErrorReply> {
+    if args.display.is_some() && args.region.is_some() {
+        return Err(invalid("pass either a display or a region, not both"));
+    }
+    if let Some(dir) = &args.dir
+        && !dir.is_absolute()
+    {
+        return Err(invalid("dir must be an absolute path"));
+    }
+    if let Some(fps) = args.fps {
+        pinakin_core::config::check_fps(fps).map_err(invalid)?;
+    }
+    if let Some(region) = args.region
+        && (region.width < MIN_REGION || region.height < MIN_REGION)
+    {
+        return Err(ErrorReply::new(
+            "invalid_region",
+            format!(
+                "invalid region: {region} is too small to record; use at least {MIN_REGION}x{MIN_REGION}"
+            ),
+        ));
+    }
+    Ok(())
 }
 
 impl Recordings {
@@ -160,17 +178,7 @@ impl Recordings {
         client: &Client,
         state: &State,
     ) -> Result<ActiveRecording, ErrorReply> {
-        if args.display.is_some() && args.region.is_some() {
-            return Err(invalid("pass either a display or a region, not both"));
-        }
-        if let Some(dir) = &args.dir
-            && !dir.is_absolute()
-        {
-            return Err(invalid("dir must be an absolute path"));
-        }
-        if let Some(fps) = args.fps {
-            pinakin_core::config::check_fps(fps).map_err(invalid)?;
-        }
+        validate_args(&args)?;
         let config = Config::load(&state.opts.config_path)?;
         let fps = args.fps.unwrap_or(config.recording.fps);
         let dir = args.dir.clone().unwrap_or(config.output.video_dir);
