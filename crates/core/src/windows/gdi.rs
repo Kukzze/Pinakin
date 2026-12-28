@@ -278,7 +278,7 @@ mod tests {
         assert!(!path.exists(), "the picture is still in the temp folder");
     }
 
-    /// While the PC is locked, the daemon's desktop isn't the one on screen.
+    /// On the page for the PIN, the daemon's desktop isn't the one on screen.
     /// This gives a thread such a desktop without locking anything.
     #[test]
     fn a_desktop_that_is_not_on_screen_gives_an_error() {

@@ -28,9 +28,8 @@ or sandbox without access to your session, or on another machine.
   knows about each one, and the share dialog asks before the first
   recording.
 - On Windows there is no portal: Pinakin reads the screen itself, and
-  Windows doesn't ask you first. Private mode, the scope rule and the audit
-  log work as described below. There is no approval prompt yet, so agents are
-  refused (see [Approval](#approval)).
+  Windows doesn't ask you first. Pinakin does: the approval prompt, private
+  mode, the scope rule and the audit log work as described below.
 - Screenshots are saved to `~/Pictures/Pinakin/` and recordings to
   `~/Videos/Pinakin/` (configurable). On Windows, OneDrive may back up your
   Pictures folder, and then it uploads your screenshots too. Set
@@ -82,13 +81,17 @@ black or missing in the picture.
 
 `agent_approval` under `[privacy]` decides when Pinakin asks you. Asking
 means a desktop notification, "Allow <agent> to see your screen?", with
-Allow and Deny buttons. It needs a notification server that shows buttons.
-Windows has no prompt yet, so there these requests fail with
-`approval_unavailable`, unless you set `"never"`.
+Allow and Deny buttons. Closing it counts as Deny. On Linux it needs a
+notification server that shows buttons. On Windows, notifications must be on
+in Settings > System > Notifications, for the PC and for Pinakin. If the
+prompt moves to the notification centre there, it still waits for your
+answer. While the PC is locked, Pinakin doesn't ask, and a press on Allow on
+the lock screen doesn't count.
 
 Requests that ask: `screenshot`, `record_start`, `latest_screenshots`,
-`list_captures` and `extract_frames`. Requests that never ask:
-`list_displays`, `record_status` and `record_stop`.
+`list_captures` and `extract_frames`. On Windows, `record_start` and
+`extract_frames` don't work yet, and fail without asking. Requests that never
+ask: `list_displays`, `record_status` and `record_stop`.
 
 | Value | What it does |
 | --- | --- |
@@ -96,12 +99,15 @@ Requests that ask: `screenshot`, `record_start`, `latest_screenshots`,
 | `"always"` | Asks on every request that needs approval. Nothing is remembered. |
 | `"never"` | Never asks, and doesn't read or change `approvals.json`. Any agent that passes the scope rule can capture as soon as it asks. Private mode, the scope rule and the audit log still apply. |
 
-If nobody answers within 60 s, the request fails with `approval_timeout`.
-If no notification server with buttons is running, it fails with
-`approval_unavailable`. Neither counts as an answer.
+If nobody answers within 60 s, the prompt goes away and the request fails
+with `approval_timeout`. If Pinakin can't ask, it fails with
+`approval_unavailable`: no notification server with buttons is running, or on
+Windows, notifications are off or the PC is locked. Neither counts as an
+answer.
 
 To take back an approval, remove the agent in Settings › Privacy, or delete
-its line from `approvals.json`.
+its line from `approvals.json`. On Windows that file is in
+`%LOCALAPPDATA%\pinakin`.
 
 ### The audit log
 

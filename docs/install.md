@@ -114,10 +114,9 @@ install -Dm755 target/release/pinakin target/release/pinakin-app -t ~/.local/bin
 
 `pinakin shot` takes a screenshot of the whole desktop, every monitor in one
 picture, as PNG or JPEG. With `--display DISPLAY1` or `--region X,Y,W,H` it
-saves only that part. Recording and the desktop app don't work yet. Agents
-get `approval_unavailable`, because Windows has no approval prompt yet. Tested
-on Windows 11 26H2 with one 2560×1600 monitor at 125 percent. It needs
-Windows 10 version 1703 or later.
+saves only that part. Recording and the desktop app don't work yet.
+Screenshots were tested on Windows 11 26H2 with one 2560×1600 monitor at 125
+percent. It needs Windows 10 version 1703 or later.
 
 1. Install Rust from [rustup](https://rustup.rs). It offers to install the
    Visual Studio build tools, which you need too.
@@ -143,6 +142,15 @@ path with backslashes in single quotes: `screenshot_dir = 'C:\shots'`.
 
 The daemon keeps running in the background. `pinakin.exe status` prints its
 pid, and `Stop-Process -Id` with that pid stops it.
+
+AI agents can take screenshots too ([mcp.md](mcp.md)). The first time, a
+notification asks you to allow it, so notifications must be on
+([privacy.md](privacy.md#approval)). For that, Pinakin writes one key with its
+name into your registry. The key stays there until you remove it:
+
+```powershell
+Remove-Item HKCU:\Software\Classes\AppUserModelId\io.github.youngoat911.pinakin
+```
 
 ## macOS (preview)
 

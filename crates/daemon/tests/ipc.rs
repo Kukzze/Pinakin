@@ -1,7 +1,8 @@
 //! The daemon over its real channel, on every system: a Unix socket, or a
 //! named pipe on Windows (D113). Nothing here needs a portal, so CI runs it
-//! on Windows and macOS too. Windows takes real screenshots here (D126);
-//! what a system can't capture answers `unsupported_platform`.
+//! on Windows and macOS too. Windows takes real screenshots here (D126) and
+//! shows one real approval prompt (D127); what a system can't capture answers
+//! `unsupported_platform`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -216,50 +217,55 @@ async fn windows_takes_screenshots_unless_private_mode_is_on() {
     task.await.unwrap();
 }
 
-/// There is no approval prompt on Windows yet (#96), so an agent can't take a
-/// capture and can't see an old one either.
+/// Shows a real prompt for a moment. Nobody answers it, so the agent gets
+/// nothing, and the prompt is taken back (D127).
 #[cfg(windows)]
 #[tokio::test(flavor = "multi_thread")]
-async fn windows_keeps_agents_out() {
-    use pinakin_daemon::protocol::{Client, FramesArgs};
+async fn windows_asks_before_an_agent_captures() {
+    use pinakin_daemon::protocol::Client;
+    use windows::UI::Notifications::ToastNotificationManager;
+    use windows::core::h;
+
+    let key = r"HKCU\Software\Classes\AppUserModelId\io.github.youngoat911.pinakin";
+    let reg = |args: &[&str]| std::process::Command::new("reg").args(args).output().unwrap().status.success();
+    let named = reg(&["query", key]);
 
     let tmp = tempfile::tempdir().unwrap();
-    let (socket, stop, task) = serve(ready(options(tmp.path())));
-
-    let display = Some("DP-1".to_owned());
-    let requests = [
-        (
-            "screenshot",
-            Request::Screenshot(ScreenshotArgs { display: display.clone(), ..Default::default() }),
-        ),
-        ("record_start", Request::RecordStart(RecordArgs { display, ..Default::default() })),
-        ("latest_screenshots", Request::ListCaptures(ListArgs::default())),
-        ("list_captures", Request::ListCaptures(ListArgs::default())),
-        (
-            "extract_frames",
-            Request::ExtractFrames(FramesArgs {
-                path: "a.mp4".into(),
-                timestamps: vec![1.0],
-                ..Default::default()
-            }),
-        ),
-    ];
-    for (tool, request) in requests {
-        match client::call(&socket, &request.by(Client::agent("claude-code", tool))).await.unwrap() {
-            Response::Error(e) => assert_eq!(e.code, "approval_unavailable", "{tool}: {}", e.message),
-            Response::Ok(reply) => panic!("{tool} worked: {reply:?}"),
-        }
+    let mut opts = options(tmp.path());
+    opts.approval_timeout = Duration::from_secs(1);
+    let (socket, stop, task) = serve(ready(opts));
+    let shot = Request::Screenshot(ScreenshotArgs { display: Some("DP-1".into()), ..Default::default() });
+    let reply = client::call(&socket, &shot.by(Client::agent("claude-code", "screenshot"))).await.unwrap();
+    let shown = || {
+        ToastNotificationManager::History()
+            .and_then(|all| all.GetHistoryWithId(h!("io.github.youngoat911.pinakin"))?.Size())
+    };
+    // Windows may take a moment to clear it away.
+    let deadline = std::time::Instant::now() + TIMEOUT;
+    while shown().is_ok_and(|n| n > 0) && std::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    assert!(!tmp.path().join("shots").exists(), "an agent took a screenshot");
-
+    let left = shown();
     stop.send(()).unwrap();
     task.await.unwrap();
+    // The daemon wrote it, and this PC may have no other use for it.
+    assert!(named || reg(&["delete", key, "/f"]), "{key} is still there");
+
+    let Response::Error(e) = reply else { panic!("an agent got in unasked: {reply:?}") };
+    assert!(!tmp.path().join("shots").exists(), "an agent took a screenshot");
+    match e.code.as_str() {
+        "approval_timeout" => assert_eq!(left.unwrap(), 0, "the prompt is in the notification centre"),
+        "approval_unavailable" => eprintln!("skipped, there can be no prompt here: {}", e.message),
+        code => panic!("{code}: {}", e.message),
+    }
 }
 
 /// Without a capture backend, capture fails cleanly and the daemon stays up.
 #[cfg(not(target_os = "linux"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn capture_is_unsupported_here() {
+    use pinakin_daemon::protocol::{Client, FramesArgs};
+
     let tmp = tempfile::tempdir().unwrap();
     let (socket, stop, task) = serve(ready(options(tmp.path())));
 
@@ -270,7 +276,12 @@ async fn capture_is_unsupported_here() {
         Request::SelectFreeze,
         Request::RecordStart(RecordArgs::default()),
     ];
-    for request in requests {
+    // An agent gets the same answer. On Windows the user would be asked first,
+    // for something that can't be done.
+    let frames = FramesArgs { path: "a.mp4".into(), ..Default::default() };
+    let agents = [Request::RecordStart(RecordArgs::default()), Request::ExtractFrames(frames)]
+        .map(|request| request.by(Client::agent("claude-code", "x")));
+    for request in requests.into_iter().map(|request| request.by(Client::user("cli"))).chain(agents) {
         match client::call(&socket, &request).await.unwrap() {
             Response::Error(e) => assert_eq!(e.code, "unsupported_platform", "{request:?}: {}", e.message),
             Response::Ok(reply) => panic!("{request:?} worked: {reply:?}"),

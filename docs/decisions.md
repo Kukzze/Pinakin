@@ -683,7 +683,7 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 - `dirs` 6.0.0 was checked for each of these.
 - `pinakin_core::private` creates these folders with mode 0700 and files with 0600 on Unix. Windows gets no extra permissions: these folders are in the user's profile, which other users can't open.
 
-**Approval fails closed.** The prompt is a Linux notification. Elsewhere asking fails with `approval_unavailable`, so an agent never gets in unasked.
+**Approval fails closed.** The prompt is a Linux notification. Elsewhere asking fails with `approval_unavailable`, so an agent never gets in unasked. *Windows has a prompt since D127.*
 
 **Starting and stopping the daemon.** systemd is tried only on Linux. On Windows the detached daemon gets its own process group (`CREATE_NEW_PROCESS_GROUP`), so Ctrl+C in the caller's console doesn't reach it, and no console window (`CREATE_NO_WINDOW`). The values come from windows-sys 0.61.2. It stops on Ctrl+C, Ctrl+Break, the console closing or Windows shutting down.
 
@@ -697,7 +697,7 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 - These jobs prove the build and the portable tests. They don't prove that anything works on a real Windows or Mac desktop.
 
 **Not done here:**
-- Capture, recording and the approval prompt on Windows and macOS. *Screenshots on Windows: done in D126.*
+- Capture, recording and the approval prompt on Windows and macOS. *On Windows, screenshots are done in D126 and the prompt in D127.*
 - Packaging for Windows and macOS.
 - The desktop app, which stays Linux-only while its UI is reworked.
 - O25: checking who serves the pipe. *Done in D124.*
@@ -871,15 +871,64 @@ The first three rows are from Microsoft's docs, which mention a border only for 
 
 **Layered windows.** Microsoft's page on `BitBlt` says that they need `CAPTUREBLT`, so it is set. On this PC they were in the picture without it too. A menu and a half see-through window were checked as well: both were in the picture, the menu with exactly its colour and the window mixed with what is behind it.
 
-**When the screen can't be read,** `BitBlt` fails with "Access is denied", and the error is `no_display`. That was tried with a thread on a desktop that isn't shown, which is where the daemon is while the PC is locked. A test does the same. The PC itself was not locked for it.
+**When the screen can't be read,** `BitBlt` fails with "Access is denied", and the error is `no_display`. That is so on the page for the PIN, which has a desktop of its own, and a test does the same with a thread on a desktop that isn't shown. The lock screen before that page has none: a screenshot works there, and shows the lock screen and nothing from behind it. *The last part was found out for D127.*
 
 **The picture before it is saved** is a PNG in the temp folder, opened with `FILE_FLAG_DELETE_ON_CLOSE`. Windows deletes it when it is closed: after the shot, when saving fails, and when the daemon is killed (tried by killing it during a shot). The portal's file is kept when saving fails (D7), but nobody would look for this one.
 
-**Agents** now get `approval_unavailable` for every tool that captures or shows captures. Before, `Desktop::connect` failed first, with `unsupported_platform`. With `agent_approval = "never"` they get in, as that setting says.
+**Agents** now get `approval_unavailable` for every tool that captures or shows captures. Before, `Desktop::connect` failed first, with `unsupported_platform`. With `agent_approval = "never"` they get in, as that setting says. *Since D127 Pinakin asks there too.*
 
 **Selections.** `freeze` calls the same `grab`, so the daemon can freeze the screen on Windows as well, now that it can list the displays there (D125). A test does it with a fixed list. The app that shows the frozen frame is still Linux-only.
 
-**Checked** on the PC above with small windows of known pixels. In the PNG every pixel was right, and in the JPEG flat areas were off by at most 1 of 255. `--display` and `--region` cut out exactly the right pixels. `pinakin shot` took 54 ms as PNG and 113 ms as JPEG (median of 10), and 30 shots left no handle open. Not checked: a locked PC, several monitors, HDR, Remote Desktop, a PC without a GPU, and that the mouse pointer is left out.
+**Checked** on the PC above with small windows of known pixels. In the PNG every pixel was right, and in the JPEG flat areas were off by at most 1 of 255. `--display` and `--region` cut out exactly the right pixels. `pinakin shot` took 54 ms as PNG and 113 ms as JPEG (median of 10), and 30 shots left no handle open. Not checked: several monitors, HDR, Remote Desktop, a PC without a GPU, and that the mouse pointer is left out.
+
+## Approval on Windows (2026-12-28)
+
+### D127. Windows asks with a toast
+On Windows, `ask` shows a notification with Allow and Deny (`crates/daemon/src/windows/toast.rs`). Windows calls it a toast. The answers mean what they mean on Linux (D56). There were three ways to ask:
+
+| | Toast | Message box on top | Small window of our own |
+| --- | --- | --- | --- |
+| Can take the keyboard from what you type in | no | yes | no, with `WS_EX_NOACTIVATE` |
+| Enter | nothing | Yes. With `MB_DEFBUTTON2`: No | nothing |
+| "y" | nothing | Yes, with `MB_DEFBUTTON2` too | nothing |
+| Nobody answers | is taken back | stays; `WTSSendMessageW` can close it | is closed |
+| Needs | notifications to be on, a name in the registry | nothing | a thread for the window, and its own drawing, scaling and support for screen readers |
+
+The keys in the second column were tried with `MessageBoxW` on a desktop that isn't on the screen. The rest is from Microsoft's docs.
+
+**Why a toast.** The agent decides when Pinakin asks, so the prompt can come up in the middle of a word. A box that takes the keyboard would let an agent in by a stray key, and `ask-once` would remember it. `WTSSendMessageW` takes the same styles, so it has the same problem. With OK and Cancel, and Cancel as the default, neither Enter nor "o" was a yes. But those buttons don't say what they do, and the box still takes the keyboard. A window of our own could work like a toast, for a lot more code.
+
+**What gets registered.** Windows knows the sender of a toast by an app ID, and shows the name that is registered for it. An installer would do that. A plain exe has none, so the daemon writes one key, for this user only and without administrator rights:
+
+- Key: `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\io.github.youngoat911.pinakin`. That is the ID the desktop app has in `tauri.conf.json`.
+- Value: `DisplayName`, a `REG_SZ` with the text `Pinakin`. If there is one already, it stays, so an installer can set its own.
+- When: right before a prompt, if the name isn't there. If no agent ever has to be asked, nothing is written.
+- No `IconUri`: it takes the path of an image file, and a plain exe comes without one. So the toast has no icon of ours.
+- No `CustomActivator`: with one, Windows starts a program for a click even when the sender is gone. An answer may only reach the daemon that asked.
+- The key stays when `pinakin.exe` is deleted. [install.md](install.md#windows-preview) has the line that removes it, and Pinakin writes it again the next time it asks. Windows also keeps an entry of its own for an app that has shown notifications, under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings`.
+
+**Answers.**
+- Only a press on Allow is a yes. Deny, a click on the text, closing the toast and clearing the notification centre give `consent_denied`. So does an Allow in the first half second. Nobody has read the prompt by then, and when two agents ask one after the other, it can be the second half of a double click on the first prompt.
+- A toast that leaves the screen by itself waits in the notification centre, and can be answered there. `scenario="reminder"` asks Windows to keep it on the screen. Microsoft's page says that this is ignored unless a button starts something in the background, and ours don't, so `duration="long"` is set too.
+- After a yes, Pinakin waits one second before it goes on. Windows slides the toast off the screen, which took up to 0.75 s, and without the wait the agent's first picture showed the prompt.
+- After 60 s the toast is taken back, and the error is `approval_timeout`. A click that still comes reaches nobody.
+- `approval_unavailable` is the answer when notifications are off (for the user, for Pinakin or by policy), when nobody can be asked (see below), and for every error.
+
+**A locked PC.** Windows can show reminders on the lock screen, where somebody else might press Allow. So Pinakin doesn't ask while the PC is locked, and a yes counts only if it is unlocked at that moment. It also doesn't ask while another user is at the screen, or as a service. `WTSQuerySessionInformationW` tells all of that. `OpenInputDesktop` would not: it also works in a session that nobody sees.
+
+**The texts.** The agent picks its name and part of what it asks for. In the prompt each is one line, of at most 32 and 80 characters: Microsoft's docs promise 4 lines of text below the title. Control characters, marks that turn text around and what XML doesn't allow become spaces, and a name with nothing left is `unknown-agent`. The Linux prompt has the same texts now. They go into the XML as text nodes, so a name can't add a button.
+
+**Every toast has its own tag.** Windows replaces a toast by the next one with the same tag. With one tag for all, a prompt that is taken back late, or a second daemon, could have taken away somebody else's.
+
+**No question without a use.** `record_start` and `extract_frames` don't work on Windows yet, so an agent gets `unsupported_platform` before the user is asked. A yes would have been for nothing, and it would have been remembered.
+
+**The crate** is `windows` 0.62.2, because toasts are WinRT, which `windows-sys` doesn't have. It was in `Cargo.lock` already.
+
+**Checked** on Windows 11 26H2 (build 26300). The tests go through every event Windows can report, a late answer, a toast that comes up too late, and every character of Unicode, read back by Windows' own XML parser. One of them shows a real toast for a second, if notifications are on. With notifications off, an agent got `approval_unavailable` at once. Real toasts were answered with the mouse: Allow, Deny, the X and a click on the text did what is written above. One that nobody answered was gone after 60 s, and so was one whose daemon stopped. Enter and "y" went to the window in front and not to the toast. Not checked: a second user, Remote Desktop, a policy, Do not disturb and Windows 10. Also not checked is what Windows does with a toast whose daemon was killed. It is told that the toast is over after 70 s, a little later than the daemon's own 60 s, so that Windows never comes first.
+
+The PC was also locked while a prompt was up. The lock screen showed a notification from Pinakin with only the word "Private" in it, and no buttons. How much it shows there is one of Windows' settings, so a yes from the lock screen still doesn't count. The agent got `approval_timeout` after 60 s, and the notification was gone. A second agent asked while the PC was locked and had to wait for the first prompt to end; then it got `approval_unavailable`, because the PC was still locked.
+
+With Claude Code 2.1.334 as the agent, Deny gave it `consent_denied` and Allow gave it the picture. Its next request came through without a prompt.
 
 ## Open issues
 
