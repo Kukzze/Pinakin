@@ -53,7 +53,8 @@ jobs:
 
       - name: Tests
         run: cargo test --workspace --locked
-  markdown-links:
+
+markdown-links:
     name: Markdown links
     runs-on: ubuntu-24.04
     steps:

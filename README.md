@@ -98,7 +98,7 @@ wget https://github.com/youngoat911/pinakin/releases/download/v0.2.0/pinakin_0.2
 | Switch private mode | `pinakin private` | Super+Shift+X |
 | Show or hide the window | `pinakin-app --toggle` | Super+Shift+O |
 
-Screenshots go to `~/Pictures/Pinakin`, and recordings (MP4) to `~/Videos/Pinakin`. Settings live in `~/.config/pinakin/config.toml`, which the app's Settings page edits. More options, the app's pages and the config file: [docs/usage.md](docs/usage.md).
+Screenshots go to `~/Pictures/Pinakin`, and recordings (MP4) to `~/Videos/Pinakin`. Settings live in `~/.config/pinakin/config.toml`, which the app's Settings page edits. More options, the app's pages and the config file: [docs/usage.md](docs/usage-broken.md).
 
 ## Connect an AI agent
 
