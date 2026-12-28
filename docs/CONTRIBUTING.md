@@ -69,7 +69,7 @@ When the app runs, it starts the daemon from the `pinakin` binary next to it. Bu
 ## How the code is organized
 
 ```
-crates/core     capture, portals, encoding, paths (Linux-only parts are cfg-gated; stubs in src/unsupported/)
+crates/core     capture, portals, encoding, paths (Linux-only parts are cfg-gated; Windows parts in src/windows/, stubs in src/unsupported/)
 crates/daemon   state, IPC server (transport.rs: socket or Windows named pipe), consent, audit log
 crates/mcp      MCP server and its tools
 crates/cli      the pinakin command

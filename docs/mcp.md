@@ -49,6 +49,9 @@ client's own documentation.
 
 - Agents must pass a `display` or `region`, unless you set
   `agent_full_display = true`. A good first call is `list_displays`.
+- On Windows the displays are called `DISPLAY1`, `DISPLAY2` and so on.
+  Windows may number them differently later, so call `list_displays` again
+  instead of keeping a name.
 - Images sent to the agent are scaled to at most 1920 px on the longer
   edge. The saved files keep their full size.
 - `extract_frames` only reads recordings in Pinakin's video folder.
