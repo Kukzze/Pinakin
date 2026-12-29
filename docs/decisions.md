@@ -804,6 +804,17 @@ Pinakin opens as a bar of 500×172 with New, the mode, area or full screen, and 
 ### D123. How a version number is chosen
 PATCH for fixes only, MINOR for features and for anything users have to change after upgrading, and MAJOR, from 1.0.0 on, for changes that break config files, commands or MCP tools. Before 1.0.0 such a change raises MINOR. There are no beta versions: an rpm version can't contain `-`, `check-version.sh` doesn't read such names, and a dry run already gives testers every package. Each release's notes have the same parts: What's new, Fixes, Upgrading and For developers. The rules are in [releasing.md](releasing.md#choosing-the-version).
 
+## The Library (asked for on 2026-12-29)
+
+### D132. A Library and basic image editing are in v1; `[library] folders` says where it looks
+**Scope.** The build plan left editing in the app out of v1. Now in: a Library of the photos and videos already on the computer, next to the Gallery of captures, and basic image editing (drawing on screenshots is already there, D121). Editing recordings stays out.
+
+**The setting** comes first, and only the setting (#146): no page, scanning or thumbnails yet. `[library] folders` follows the other folder settings: `~` is expanded and anything else must be absolute. One bad entry makes the config invalid.
+
+**Defaults.** The system's Pictures, Videos and Downloads folders, as `dirs` reports them, so their names are right in any language. Ones that don't exist are left out, and no English name or home folder stands in for them. One that points at the home folder is left out too, or the Library would hold every file.
+
+**Your list is taken as written.** A folder that doesn't exist yet is kept, as for the output folders, and `folders = []` stays empty and turns the Library off. It is never refilled with the defaults.
+
 ## Open issues
 
 - **O1. Hyprland is unchecked (R11).** `pinakin shot` has been checked on niri only. The user will check Hyprland after setting up dual boot, around 2026-12-18 to 2026-12-19. Each milestone also needs COSMIC.
