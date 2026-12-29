@@ -79,17 +79,25 @@ impl Video {
         }
         let failed = |e: windows::core::Error| Error::Media(format!("no frame at {secs} s: {e}"));
         // Windows doesn't go to the very end.
-        match self.shown(target.min(length - ROUNDING).max(0)).map_err(failed)? {
-            Some(sample) => self.rgb(&sample).map_err(failed),
-            // Past the end of a video whose length isn't known.
-            None => Err(outside(secs, None)),
+        let target = target.min(length - ROUNDING).max(0);
+        // The last frame can end before the video does, if the PC was too busy
+        // for another one. Windows finds nothing after it, so look further back.
+        let (mut from, mut step) = (target, SECOND as i64);
+        loop {
+            match self.shown(from, target).map_err(failed)? {
+                Some(sample) => return self.rgb(&sample).map_err(failed),
+                None if self.length.is_some() && from > 0 => from = (from - step).max(0),
+                // Past the end of a video whose length isn't known.
+                None => return Err(outside(secs, None)),
+            }
+            step *= 2;
         }
     }
 
-    /// The last frame that starts by `target`. `None` if there is nothing left
-    /// from there on.
-    fn shown(&self, target: i64) -> Answer<Option<IMFSample>> {
-        self.go_to(target)?;
+    /// The last frame that starts by `target`, searched from the key frame
+    /// before `from`. `None` if there is nothing left from there on.
+    fn shown(&self, from: i64, target: i64) -> Answer<Option<IMFSample>> {
+        self.go_to(from)?;
         let mut shown = None;
         while let Some((start, sample)) = self.next()? {
             if shown.is_some() && start > target + ROUNDING {
@@ -268,6 +276,31 @@ mod tests {
             let png = image::load_from_memory(&frame.png).unwrap().into_rgb8();
             assert_eq!(png.dimensions(), (480, 270));
             check_bars(&png);
+        }
+    }
+
+    /// On a busy PC the encoder can leave out the last frames. The video still
+    /// says how long it was recorded.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_last_frame_stays_until_the_end() {
+        if no_media_foundation() {
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("busy.mp4");
+        record(&path, SIZE, 30, 45).await;
+        let mut bytes = fs::read(&path).unwrap();
+        // The movie header has two dates, the units in a second and the length.
+        let header = bytes.windows(4).position(|kind| kind == b"mvhd").unwrap();
+        let units = u32::from_be_bytes(bytes[header + 24..header + 28].try_into().unwrap());
+        bytes[header + 28..header + 36].copy_from_slice(&u64::from(5 * units).to_be_bytes());
+        fs::write(&path, bytes).unwrap();
+
+        let video = Video::open(&path).unwrap();
+        assert_eq!(video.length, Some(50_000_000));
+        let last = all(&video).last().unwrap().1;
+        for secs in [1.6, 3.2, 5.0] {
+            assert_eq!(number(&video.at(secs).unwrap()), last, "at {secs} s");
         }
     }
 

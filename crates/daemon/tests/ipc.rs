@@ -336,9 +336,9 @@ async fn windows_records_until_somebody_stops_it() {
         let args = FramesArgs { path: path.into(), timestamps: timestamps.into(), max_edge: Some(320) };
         client::call(&socket, &Request::ExtractFrames(args)).await.unwrap()
     };
-    let Response::Ok(Reply::Frames(list)) = frames(&saved.path, &[0.5, 0.0, saved.duration_secs]).await
-    else {
-        panic!("no frames")
+    let list = match frames(&saved.path, &[0.5, 0.0, saved.duration_secs]).await {
+        Response::Ok(Reply::Frames(list)) => list,
+        other => panic!("{other:?} for {saved:?}"),
     };
     let read: Vec<_> = list.frames.iter().map(|f| (f.timestamp_secs, f.width.max(f.height))).collect();
     assert_eq!(read, [(0.5, 320), (0.0, 320), (saved.duration_secs, 320)]);

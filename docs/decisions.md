@@ -991,7 +991,7 @@ Of the other files only the numbers were read. 20 s of the whole monitor at 30 f
 ### D131. Windows reads frames with Media Foundation
 On Windows, `frames::extract` decodes with the Source Reader of Media Foundation (`crates/core/src/windows/decode.rs`), the counterpart of what writes the recordings (D130). There is nothing to install and no new crate. It is loaded when it's needed, so `pinakin.exe` still starts on an N edition. There the error is `media_error`, and it names the Media Feature Pack. The scaling, the PNG and the errors are shared with Linux, in `frames.rs`.
 
-**The frame that is shown at that time.** A seek goes to the last key frame before the time, which can be 2 s too early. So the frames from there on are decoded, until the next one would start too late. The times in a file are rounded, so a frame may start 0.5 ms after the time asked for and still be the one. At the very end it is the last frame, as on Linux.
+**The frame that is shown at that time.** A seek goes to the last key frame before the time, which can be 2 s too early. So the frames from there on are decoded, until the next one would start too late. The times in a file are rounded, so a frame may start 0.5 ms after the time asked for and still be the one. At the very end it is the last frame, as on Linux. On a busy PC the encoder can leave out the last frames, and the video still says how long it was recorded. Windows then finds nothing at the end, so the search goes back from there until there is a frame.
 
 **Colours.** The decoder gives Y, Cb and Cr, and something has to turn them into red, green and blue. There were three ways. The times are for the frame at 1.95 s of a 2560×1600 video, where 59 frames are decoded to get one:
 
