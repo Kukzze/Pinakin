@@ -195,7 +195,7 @@ A successful result holds its images plus text blocks of JSON metadata. A failed
 - `record_stop {id}` returns `path`, `duration_secs` and `size_bytes`.
 - `record_status` reads `status` (D30) and returns its `recordings`, with elapsed seconds.
 - `latest_screenshots {n?}` takes `n` from 1 to 20 (default 5). It returns screenshots from `screenshot_dir`, newest first, including ones the user took. Each image follows its metadata.
-- `extract_frames {path, timestamps}` takes 1 to 20 times, in seconds, between 0 and the duration. A time at the very end gives the last frame. The daemon decodes frames with GStreamer (R5) at up to 1920 px. Other times give `invalid_timestamp`.
+- `extract_frames {path, timestamps}` takes 1 to 20 times, in seconds, between 0 and the duration. A time at the very end gives the last frame. The daemon decodes frames with GStreamer (R5) at up to 1920 px. Other times give `invalid_timestamp`. *On Windows it uses Media Foundation (D131).*
 - `list_displays` returns a flat list: `name`, `x`, `y`, `width` and `height` (logical, D19), and `scale`.
 - `list_captures {limit?, kind?}` takes `limit` from 1 to 200 (default 20) and `kind` of `screenshot` or `recording`.
 
@@ -665,7 +665,7 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 
 **Linux is unchanged.** The portal, Wayland, PipeWire and GStreamer code is the same, and Linux-only. Its crates (`zbus`, `wayland-client`, `wayland-protocols`, `futures-util`, the `gstreamer` crates, and core's `serde_json`) moved to `[target.'cfg(target_os = "linux")'.dependencies]` sections. So Windows and macOS build without D-Bus, Wayland or GStreamer. Other Unix systems, such as FreeBSD, count as "elsewhere" too.
 
-**Capture elsewhere fails cleanly.** Screenshots, selections, recordings, listing displays and extracting frames fail with the new error code `unsupported_platform` ("taking screenshots is not supported on windows yet…"). Everything else works there: the config, the capture list, private mode, status, the audit log, the MCP server and the CLI. *Windows lists its displays since D125, takes screenshots since D126 and records since D130.*
+**Capture elsewhere fails cleanly.** Screenshots, selections, recordings, listing displays and extracting frames fail with the new error code `unsupported_platform` ("taking screenshots is not supported on windows yet…"). Everything else works there: the config, the capture list, private mode, status, the audit log, the MCP server and the CLI. *Windows lists its displays since D125, takes screenshots since D126, records since D130 and reads frames since D131.*
 
 **The seam.** `pinakin_core::Desktop` is the session a capture goes through: on Linux, the session bus. `take_screenshot`, `freeze` and the approval prompt take a `Desktop` instead of a `zbus::Connection`. Elsewhere `Desktop::connect` fails with `unsupported_platform`. A Windows backend makes it succeed and fills in the capture. Modules that exist only on Linux (`portal`, `screencast`, `recorder`) are left out elsewhere, and `displays` has a stub in `crates/core/src/unsupported/`. There is no backend trait yet: with only one real backend, it would be drawn from Linux alone. The first Windows backend should shape it.
 
@@ -920,7 +920,7 @@ The keys in the second column were tried with `MessageBoxW` on a desktop that is
 
 **Every toast has its own tag.** Windows replaces a toast by the next one with the same tag. With one tag for all, a prompt that is taken back late, or a second daemon, could have taken away somebody else's.
 
-**No question without a use.** `record_start` and `extract_frames` don't work on Windows yet, so an agent gets `unsupported_platform` before the user is asked. A yes would have been for nothing, and it would have been remembered. *`record_start` works and asks since D130.*
+**No question without a use.** `record_start` and `extract_frames` don't work on Windows yet, so an agent gets `unsupported_platform` before the user is asked. A yes would have been for nothing, and it would have been remembered. *`record_start` works and asks since D130, and `extract_frames` since D131.*
 
 **The crate** is `windows` 0.62.2, because toasts are WinRT, which `windows-sys` doesn't have. It was in `Cargo.lock` already.
 
@@ -978,7 +978,7 @@ Both encoders refused 5120×2880 pixels. Windows' own one keeps to level 5.2 of 
 
 **Windows without Media Foundation.** The N editions come without it, and so does Windows Server. If `pinakin.exe` imported its DLLs, it wouldn't start there at all, not even for a screenshot. So they are loaded when a recording starts. Without them the error is `encoder_unavailable`, and it names the Media Feature Pack. A test makes sure that `pinakin.exe` doesn't import them.
 
-**Agents.** `record_start` asks now, like `screenshot` (D127). `extract_frames` still answers `unsupported_platform` (#98).
+**Agents.** `record_start` asks now, like `screenshot` (D127). `extract_frames` still answers `unsupported_platform` (#98). *It works since D131.*
 
 **The crate** is `windows` 0.62, which came in with D127. Nearly all of this is COM, and `windows-sys` has no COM interfaces.
 
@@ -987,6 +987,29 @@ Both encoders refused 5120×2880 pixels. Windows' own one keeps to level 5.2 of 
 **Checked** on the PC above. A window with a running clock, colours and text was recorded for 20 s and played in Windows' Media Player: everything was sharp, and while 10.98 s went by, the clock in the video went on by 10.96 s. Read back from the file, the clock was at most 13 ms off from the time of its frame in all 595 frames, and the colours at most 2 of 255. With the PC locked, a recording went on through the lock screen, the page for the PIN and back to the desktop, and showed what is written above. On that page, a new recording and a screenshot failed with `no_display`. A UAC prompt was not tried.
 
 Of the other files only the numbers were read. 20 s of the whole monitor at 30 fps gave 601 frames and 20.03 s, with none left out, in 3.1 MB. The daemon used 7.6% of a core. 5 minutes gave 9002 frames and 300.07 s, 300.0 s by the clock, again with none left out, at 9.0% of a core, and the memory levelled off. `--region 100,100,401,301` at 60 fps gave 500×376 pixels. The Intel encoder ran in all of these. A trial program recorded the same monitor with the NVIDIA GPU: Windows picked "Microsoft AVC DX12 Encoder HMFT", and it took 9.6% of a core. Pinakin itself always takes the GPU that drives the monitor. Not checked: several monitors, a turned one, unplugging one or changing its resolution, HDR, a GPU reset, Remote Desktop, an N edition, an AMD GPU and Windows 10.
+
+### D131. Windows reads frames with Media Foundation
+On Windows, `frames::extract` decodes with the Source Reader of Media Foundation (`crates/core/src/windows/decode.rs`), the counterpart of what writes the recordings (D130). There is nothing to install and no new crate. It is loaded when it's needed, so `pinakin.exe` still starts on an N edition. There the error is `media_error`, and it names the Media Feature Pack. The scaling, the PNG and the errors are shared with Linux, in `frames.rs`.
+
+**The frame that is shown at that time.** A seek goes to the last key frame before the time, which can be 2 s too early. So the frames from there on are decoded, until the next one would start too late. The times in a file are rounded, so a frame may start 0.5 ms after the time asked for and still be the one. At the very end it is the last frame, as on Linux.
+
+**Colours.** The decoder gives Y, Cb and Cr, and something has to turn them into red, green and blue. There were three ways. The times are for the frame at 1.95 s of a 2560×1600 video, where 59 frames are decoded to get one:
+
+| | Time | Code |
+| --- | --- | --- |
+| `MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING` | 1.1 s | one attribute |
+| `MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING` | 0.37 s | one attribute |
+| Our own, only for the frame that is needed | 0.24 s | about 70 lines |
+
+The colours of the test pattern were the same in all three, up to 1 of 255. The second way is fast enough, and it leaves the matrices and ranges to Windows. It also cuts off the rows and columns that H.264 adds, because it works in blocks of 16: a video of 1080 rows has 1088 inside.
+
+**A recording that was cut off** can be read up to its last fragment. Windows doesn't know how long it is (D130), so a time after the end is only noticed when no frame is left. The error is `invalid_timestamp` too, but it doesn't say how long the video is. A recording that is still running can be read as well.
+
+**The length in `record_stop`** is that of the video now. It was the time by the clock before, which could be a millisecond more, and then a frame for exactly that time was refused.
+
+**Agents** are asked for `extract_frames` as on Linux (D127). The text of `record_start` says what is different on Windows: a region has at least 48×48 pixels, and without a display or region the main monitor is recorded.
+
+**Checked** on the PC of D130. A window with a running clock was recorded for 6.5 s, and six frames were asked for over MCP. Compared with the times asked for, their clocks were the same up to 17 ms, which is half a frame, and the colours were off by at most 1 of 255. In a 1280×720 video by x264, five times out of 12 s gave the frame that ffmpeg gives, on average 1.3 of 255 apart. With x264's B-frames it was the one two frames before: the times in such a file start late, an edit list in it makes up for that, and Windows doesn't read the list. Recordings made on Windows have no B-frames (D130). Of a 2560×1600 video, one frame took 0.4 to 0.7 s over MCP and 20 frames took 6 to 7 s, scaled to 1920 px. Not checked: a recording made on Linux, an N edition and Windows 10.
 
 ## Open issues
 

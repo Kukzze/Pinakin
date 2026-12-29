@@ -152,17 +152,18 @@ them too. To keep them on the PC, set `screenshot_dir` and `video_dir` in
 in single quotes: `screenshot_dir = 'C:\shots'`.
 
 On Windows 10, Windows draws a yellow border around the monitor while it is
-recorded. It isn't in the video. The N editions of Windows can't record until
-you add the "Media Feature Pack" under Settings > Optional features, and
-restart.
+recorded. It isn't in the video. The N editions of Windows can't record, or
+read frames of a recording, until you add the "Media Feature Pack" under
+Settings > Optional features, and restart.
 
 The daemon keeps running in the background. `pinakin.exe status` prints its
 pid, and `Stop-Process -Id` with that pid stops it.
 
-AI agents can take screenshots and record too ([mcp.md](mcp.md)). The first time, a
-notification asks you to allow it, so notifications must be on
-([privacy.md](privacy.md#approval)). For that, Pinakin writes one key with its
-name into your registry. The key stays there until you remove it:
+AI agents can take screenshots, record, and look at frames of a recording too
+([mcp.md](mcp.md)). The first time, a notification asks you to allow it, so
+notifications must be on ([privacy.md](privacy.md#approval)). For that, Pinakin
+writes one key with its name into your registry. The key stays there until you
+remove it:
 
 ```powershell
 Remove-Item HKCU:\Software\Classes\AppUserModelId\io.github.youngoat911.pinakin

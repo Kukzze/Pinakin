@@ -165,10 +165,10 @@ fn failed(doing: impl fmt::Display) -> impl FnOnce(windows::core::Error) -> Erro
 }
 
 /// COM, started on this thread.
-struct Com;
+pub(crate) struct Com;
 
 impl Com {
-    fn start() -> Result<Com> {
+    pub(crate) fn start() -> Result<Com> {
         // SAFETY: takes no pointers.
         unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok().map_err(failed("starting COM"))?;
         Ok(Com)
@@ -310,14 +310,15 @@ impl Take {
 
     /// Records until it is stopped or the pictures end, then finishes the file.
     fn record(mut self, stopped: &Receiver<()>) -> Result<Finished> {
-        let mut n = 1;
+        // The first frame is written already, and every one lasts until the next.
+        let (mut n, mut end) = (1, 1);
         while self.wait_for(n, stopped) {
             let over = match self.look() {
                 Ok(None) => self.write(n).map(|()| None),
                 over => over,
             };
             match over {
-                Ok(None) => {}
+                Ok(None) => end = n + 1,
                 Ok(Some(why)) => {
                     tracing::info!(why, "the recording ends by itself");
                     break;
@@ -329,7 +330,9 @@ impl Take {
             }
             n = after(n, self.started.elapsed(), self.fps);
         }
-        let duration_secs = self.started.elapsed().as_secs_f64();
+        // The length of the video. By the clock it could be a little more, and
+        // then there would be no frame to extract at its end.
+        let duration_secs = starts_at(end, self.fps) as f64 / 1e7;
         let path = self.path.clone();
         let result = self.writer.finish();
         let size_bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
@@ -354,7 +357,7 @@ impl Take {
 
 /// Bars of known colours under a strip with a white block. The block moves by
 /// its own width with every picture, so a test can tell which one it sees.
-struct Pattern {
+pub(crate) struct Pattern {
     width: u32,
     height: u32,
     /// How many pictures are left, if they end.
@@ -364,8 +367,8 @@ struct Pattern {
 
 impl Pattern {
     /// Red, green, blue, white and black.
-    const BARS: [[u8; 3]; 5] = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255], [0, 0, 0]];
-    const BLOCK: u32 = 16;
+    pub(crate) const BARS: [[u8; 3]; 5] = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255], [0, 0, 0]];
+    pub(crate) const BLOCK: u32 = 16;
 
     /// The height of the strip with the block.
     fn strip(height: u32) -> u32 {
@@ -694,7 +697,7 @@ mod tests {
     fn watch(path: &Path) -> Movie {
         let _com = Com::start().unwrap();
         let mf = MediaFoundation::start().unwrap();
-        let reader = mf.source_reader(path).unwrap();
+        let reader = mf.source_reader(path, &mf.attributes().unwrap()).unwrap();
         let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
         let nv12 = mf.media_type().unwrap();
         set(
@@ -826,7 +829,7 @@ mod tests {
             assert_eq!(movie.size, SIZE, "{encoder}");
             assert_eq!(movie.frames.len(), 30, "{encoder}");
             let secs = movie.secs.unwrap();
-            assert!((secs - finished.duration_secs).abs() < 0.2, "{encoder}: {secs} s");
+            assert!((secs - finished.duration_secs).abs() < 0.001, "{encoder}: {secs} s, {finished:?}");
             // Longer if the machine was too busy for all of them.
             assert!((0.99..10.0).contains(&secs), "{encoder}: {secs} s");
             let mut before = -1.0;
@@ -907,7 +910,7 @@ mod tests {
             assert!((1.9..3.1).contains(&end), "{encoder}: kept {end} s");
             movie.frames.last().unwrap().check_bars(SIZE);
             let secs = watch(&path).secs.unwrap();
-            assert!((secs - finished.duration_secs).abs() < 0.2, "{encoder}: {secs} s");
+            assert!((secs - finished.duration_secs).abs() < 0.001, "{encoder}: {secs} s, {finished:?}");
             eprintln!("{encoder}: kept {end:.2} s of {:.2} s", finished.duration_secs);
         }
     }

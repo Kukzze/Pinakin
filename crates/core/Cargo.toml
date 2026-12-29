@@ -32,8 +32,8 @@ gstreamer-allocators.workspace = true
 # The ScreenCast restore tokens.
 serde_json.workspace = true
 
-# The monitor layout (D125), screenshots (D126) and recording (D130) on
-# Windows.
+# The monitor layout (D125), screenshots (D126), recording (D130) and reading
+# recordings (D131) on Windows.
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
 windows = { workspace = true, features = [
@@ -45,6 +45,8 @@ windows = { workspace = true, features = [
     "Win32_Graphics_Gdi",
     "Win32_Media_MediaFoundation",
     "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
     "Win32_System_WinRT_Direct3D11",
     "Win32_System_WinRT_Graphics_Capture",
 ] }
@@ -52,7 +54,6 @@ windows = { workspace = true, features = [
 [dev-dependencies]
 tempfile.workspace = true
 
-# For a desktop that isn't on screen, and to read the length of a recording.
+# For a desktop that isn't on screen.
 [target.'cfg(windows)'.dev-dependencies]
 windows-sys = { workspace = true, features = ["Win32_Security"] }
-windows = { workspace = true, features = ["Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }

@@ -59,7 +59,7 @@ jobs:
   # `unsupported_platform` for what can't be captured there yet. On Windows
   # the tests also take a screenshot, if the runner has a desktop (D126), show
   # the approval prompt for a second, if it has notifications (D127), and record
-  # a test pattern (D130).
+  # a test pattern and read it back (D130, D131).
   # The desktop app is not built here.
   other-systems:
     name: clippy and tests (${{ matrix.os }})

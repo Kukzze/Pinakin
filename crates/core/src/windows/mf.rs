@@ -1,8 +1,8 @@
-//! Media Foundation, the part of Windows that encodes video and writes MP4
-//! files (D130).
+//! Media Foundation, the part of Windows that encodes and decodes video, and
+//! writes and reads MP4 files (D130, D131).
 //!
-//! Its DLLs are loaded when a recording starts. The N editions of Windows come
-//! without them, and so does Windows Server. With a normal import,
+//! Its DLLs are loaded when a recording starts or gets read. The N editions of
+//! Windows come without them, and so does Windows Server. With a normal import,
 //! `pinakin.exe` wouldn't start there at all, not even for a screenshot.
 
 use std::ffi::{CStr, c_void};
@@ -12,8 +12,9 @@ use std::{io, mem, ptr};
 use windows::Win32::Foundation::E_POINTER;
 use windows::Win32::Graphics::Direct3D11::{ID3D11Device, ID3D11Texture2D};
 use windows::Win32::Media::MediaFoundation::{
-    IMF2DBuffer, IMFAttributes, IMFDXGIDeviceManager, IMFMediaBuffer, IMFMediaType, IMFSample, IMFSinkWriter,
-    MF_VERSION, MFSTARTUP_LITE,
+    IMF2DBuffer, IMFAttributes, IMFByteStream, IMFDXGIDeviceManager, IMFMediaBuffer, IMFMediaType, IMFSample,
+    IMFSinkWriter, IMFSourceReader, MF_ACCESSMODE_READ, MF_FILE_ACCESSMODE, MF_FILE_FLAGS, MF_FILE_OPENMODE,
+    MF_FILEFLAGS_ALLOW_WRITE_SHARING, MF_OPENMODE_FAIL_IF_NOT_EXIST, MF_VERSION, MFSTARTUP_LITE,
 };
 use windows::core::{BOOL, GUID, HRESULT, HSTRING, IUnknown, Interface, PCWSTR};
 use windows_sys::Win32::Foundation::HMODULE;
@@ -42,8 +43,14 @@ struct Functions {
     create_device_manager: unsafe extern "system" fn(*mut u32, *mut *mut c_void) -> HRESULT,
     create_sink_writer:
         unsafe extern "system" fn(PCWSTR, *mut c_void, *mut c_void, *mut *mut c_void) -> HRESULT,
-    #[cfg(test)]
-    create_source_reader: unsafe extern "system" fn(PCWSTR, *mut c_void, *mut *mut c_void) -> HRESULT,
+    create_file: unsafe extern "system" fn(
+        MF_FILE_ACCESSMODE,
+        MF_FILE_OPENMODE,
+        MF_FILE_FLAGS,
+        PCWSTR,
+        *mut *mut c_void,
+    ) -> HRESULT,
+    create_source_reader: unsafe extern "system" fn(*mut c_void, *mut c_void, *mut *mut c_void) -> HRESULT,
 }
 
 impl Functions {
@@ -60,8 +67,8 @@ impl Functions {
                 create_surface_buffer: platform.function(c"MFCreateDXGISurfaceBuffer")?,
                 create_device_manager: platform.function(c"MFCreateDXGIDeviceManager")?,
                 create_sink_writer: read_write.function(c"MFCreateSinkWriterFromURL")?,
-                #[cfg(test)]
-                create_source_reader: read_write.function(c"MFCreateSourceReaderFromURL")?,
+                create_file: platform.function(c"MFCreateFile")?,
+                create_source_reader: read_write.function(c"MFCreateSourceReaderFromByteStream")?,
             })
         }
     }
@@ -173,15 +180,19 @@ impl MediaFoundation {
         })
     }
 
-    #[cfg(test)]
-    pub(crate) fn source_reader(
-        &self,
-        path: &Path,
-    ) -> Answer<windows::Win32::Media::MediaFoundation::IMFSourceReader> {
+    /// Opens the file at `path` to read from it, also while it is written.
+    ///
+    /// There is a shorter way that takes a URL. It doesn't know paths with
+    /// `\\?\` in front, and that is what `canonicalize` gives.
+    pub(crate) fn source_reader(&self, path: &Path, options: &IMFAttributes) -> Answer<IMFSourceReader> {
         let path = HSTRING::from(path);
-        // SAFETY: the path ends in a zero, null means no attributes, and `to`
-        // has room for the object.
-        made(|to| unsafe { (self.0.create_source_reader)(PCWSTR(path.as_ptr()), ptr::null_mut(), to) })
+        let (access, open) = (MF_ACCESSMODE_READ, MF_OPENMODE_FAIL_IF_NOT_EXIST);
+        let share = MF_FILEFLAGS_ALLOW_WRITE_SHARING;
+        // SAFETY: the path ends in a zero, and `to` has room for the object.
+        let file: IMFByteStream =
+            made(|to| unsafe { (self.0.create_file)(access, open, share, PCWSTR(path.as_ptr()), to) })?;
+        // SAFETY: both are objects of ours, and `to` has room for the new one.
+        made(|to| unsafe { (self.0.create_source_reader)(file.as_raw(), options.as_raw(), to) })
     }
 }
 

@@ -2,12 +2,15 @@
 //! GStreamer, display layout, image output, configuration, and paths.
 //!
 //! The portal, PipeWire and GStreamer modules are Linux-only (D113). Windows
-//! lists its monitors (D125), takes screenshots with GDI (D126) and records
-//! with Media Foundation (D130). Everything else that needs the screen or a
-//! video fails outside Linux with [`Error::Unsupported`].
+//! lists its monitors (D125), takes screenshots with GDI (D126), and records
+//! and reads videos with Media Foundation (D130, D131). On macOS all of that
+//! fails with [`Error::Unsupported`].
 
 pub mod captures;
 pub mod config;
+#[cfg(windows)]
+#[path = "windows/decode.rs"]
+mod decode;
 pub mod desktop;
 #[cfg(target_os = "linux")]
 pub mod displays;

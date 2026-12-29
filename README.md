@@ -133,7 +133,7 @@ Agents must ask for a display or a region, and the first time an agent captures,
 - Screenshots of a display or an area are refused when monitors have different scales.
 - No capture of single windows: on Wayland, apps can't identify each other's windows.
 - The packages aren't signed or in a repository yet, so they don't update with your system. To check a download, see the [release notes](https://github.com/youngoat911/pinakin/releases/tag/v0.2.0).
-- Made for Linux. Windows and macOS support is in progress ([#15](https://github.com/youngoat911/pinakin/issues/15)): the CLI, daemon and MCP server build there. On Windows, `pinakin shot` takes screenshots of the whole desktop, one display or a region, and `pinakin toggle` records one display or a region. `extract_frames` there, and any capture on macOS, fails with `unsupported_platform`.
+- Made for Linux. Windows and macOS support is in progress ([#15](https://github.com/youngoat911/pinakin/issues/15)): the CLI, daemon and MCP server build there. On Windows, `pinakin shot` takes screenshots (the whole desktop, one display or a region), `pinakin toggle` records one display or a region, and agents have all eight tools. On macOS, every capture fails with `unsupported_platform`.
 - Not planned for v1: audio capture, webcam overlay, cursor overlay, pause and resume, editing recordings, cloud upload, scheduled recording, GIF export, Flatpak and Snap packaging, X11-only sessions, and a plugin system.
 
 What has been checked where: [docs/release-checklist.md](docs/release-checklist.md).

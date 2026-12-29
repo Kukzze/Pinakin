@@ -74,7 +74,7 @@ client's own documentation.
 | `encoder_unavailable` | No H.264 encoder works | Install what the message names |
 | `daemon_unavailable` | The daemon didn't start within 5 s | Run `pinakin daemon --verbose` to see why |
 | `daemon_untrusted` | On Windows: another user serves the daemon's pipe, or Pinakin couldn't check who does. It sent nothing | End the process the message names, or restart Windows, then try again |
-| `unsupported_platform` | This system can't do that yet. Windows has no `extract_frames`, and macOS captures nothing | See [#15](https://github.com/youngoat911/pinakin/issues/15) |
+| `unsupported_platform` | This system can't do that yet: Pinakin captures nothing on macOS | See [#15](https://github.com/youngoat911/pinakin/issues/15) |
 
 ## Checking it end to end
 

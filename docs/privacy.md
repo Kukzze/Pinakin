@@ -92,8 +92,7 @@ answer. While the PC is locked, Pinakin doesn't ask, and a press on Allow on
 the lock screen doesn't count.
 
 Requests that ask: `screenshot`, `record_start`, `latest_screenshots`,
-`list_captures` and `extract_frames`. On Windows, `extract_frames` doesn't
-work yet, and fails without asking. Requests that never ask: `list_displays`,
+`list_captures` and `extract_frames`. Requests that never ask: `list_displays`,
 `record_status` and `record_stop`.
 
 | Value | What it does |

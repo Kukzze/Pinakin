@@ -1,8 +1,8 @@
 //! The daemon over its real channel, on every system: a Unix socket, or a
 //! named pipe on Windows (D113). Nothing here needs a portal, so CI runs it
 //! on Windows and macOS too. Windows takes real screenshots here (D126), shows
-//! two real approval prompts (D127) and records a test pattern (D130); what a
-//! system can't capture answers `unsupported_platform`.
+//! real approval prompts (D127), and records a test pattern (D130) and reads it
+//! back (D131); what a system can't capture answers `unsupported_platform`.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -222,7 +222,7 @@ async fn windows_takes_screenshots_unless_private_mode_is_on() {
 #[cfg(windows)]
 #[tokio::test(flavor = "multi_thread")]
 async fn windows_asks_before_an_agent_captures() {
-    use pinakin_daemon::protocol::Client;
+    use pinakin_daemon::protocol::{Client, FramesArgs};
     use windows::UI::Notifications::ToastNotificationManager;
     use windows::core::h;
 
@@ -243,6 +243,7 @@ async fn windows_asks_before_an_agent_captures() {
     for request in [
         Request::Screenshot(ScreenshotArgs { display: display.clone(), ..Default::default() }),
         Request::RecordStart(RecordArgs { display, ..Default::default() }),
+        Request::ExtractFrames(FramesArgs { path: "a.mp4".into(), timestamps: vec![0.0], max_edge: None }),
     ] {
         let request = request.by(Client::agent("claude-code", "x"));
         replies.push(client::call(&socket, &request).await.unwrap());
@@ -281,7 +282,7 @@ async fn windows_asks_before_an_agent_captures() {
 #[cfg(windows)]
 #[tokio::test(flavor = "multi_thread")]
 async fn windows_records_until_somebody_stops_it() {
-    use pinakin_daemon::protocol::{SavedRecording, StopArgs};
+    use pinakin_daemon::protocol::{FramesArgs, SavedRecording, StopArgs};
 
     let tmp = tempfile::tempdir().unwrap();
     let videos = tmp.path().join("videos");
@@ -330,6 +331,22 @@ async fn windows_records_until_somebody_stops_it() {
     let Reply::Status(status) = ok(&socket, Request::Status).await else { panic!("not a status") };
     assert!(status.recordings.is_empty() && status.active.is_empty(), "{status:?}");
 
+    // Its frames can be read back, and nothing outside of the folder.
+    let frames = async |path: &Path, timestamps: &[f64]| {
+        let args = FramesArgs { path: path.into(), timestamps: timestamps.into(), max_edge: Some(320) };
+        client::call(&socket, &Request::ExtractFrames(args)).await.unwrap()
+    };
+    let Response::Ok(Reply::Frames(list)) = frames(&saved.path, &[0.5, 0.0, saved.duration_secs]).await
+    else {
+        panic!("no frames")
+    };
+    let read: Vec<_> = list.frames.iter().map(|f| (f.timestamp_secs, f.width.max(f.height))).collect();
+    assert_eq!(read, [(0.5, 320), (0.0, 320), (saved.duration_secs, 320)]);
+    assert_eq!(code(frames(&saved.path, &[0.0, 60.0]).await), "invalid_timestamp");
+    let other = tmp.path().join("other.mp4");
+    std::fs::copy(&saved.path, &other).unwrap();
+    assert_eq!(code(frames(&other, &[0.0]).await), "path_not_allowed");
+
     let region = |x, y, width, height| Some(Rect { x, y, width, height });
     let display = || Some("DP-1".to_owned());
     for (args, want) in [
@@ -369,7 +386,7 @@ async fn windows_records_until_somebody_stops_it() {
 }
 
 /// Without a capture backend, capture fails cleanly and the daemon stays up.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 #[tokio::test(flavor = "multi_thread")]
 async fn capture_is_unsupported_here() {
     use pinakin_daemon::protocol::{Client, FramesArgs};
@@ -377,23 +394,17 @@ async fn capture_is_unsupported_here() {
     let tmp = tempfile::tempdir().unwrap();
     let (socket, stop, task) = serve(ready(options(tmp.path())));
 
-    // An agent gets the same answer. On Windows the user would be asked first,
-    // for something that can't be done.
+    // An agent gets the same answer.
+    let user = |request: Request| request.by(Client::user("cli"));
     let agent = |request: Request| request.by(Client::agent("claude-code", "x"));
     let frames = FramesArgs { path: "a.mp4".into(), ..Default::default() };
-    #[cfg_attr(windows, expect(unused_mut))]
-    let mut requests = vec![agent(Request::ExtractFrames(frames))];
-    #[cfg(not(windows))]
-    {
-        let user = |request: Request| request.by(Client::user("cli"));
-        requests.extend([
-            user(Request::Screenshot(ScreenshotArgs::default())),
-            user(Request::SelectFreeze),
-            user(Request::RecordStart(RecordArgs::default())),
-            agent(Request::RecordStart(RecordArgs::default())),
-        ]);
-    }
-    for request in requests {
+    for request in [
+        user(Request::Screenshot(ScreenshotArgs::default())),
+        user(Request::SelectFreeze),
+        user(Request::RecordStart(RecordArgs::default())),
+        agent(Request::RecordStart(RecordArgs::default())),
+        agent(Request::ExtractFrames(frames)),
+    ] {
         match client::call(&socket, &request).await.unwrap() {
             Response::Error(e) => assert_eq!(e.code, "unsupported_platform", "{request:?}: {}", e.message),
             Response::Ok(reply) => panic!("{request:?} worked: {reply:?}"),

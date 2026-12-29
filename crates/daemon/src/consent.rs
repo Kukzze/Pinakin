@@ -32,10 +32,10 @@ fn is_capture(request: &Request) -> bool {
 
 /// What the request needs that Pinakin doesn't have on this system yet (D113). The
 /// user isn't asked about it: a yes would be for nothing, and be remembered.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 fn not_here_yet(request: &Request) -> Option<&'static str> {
     match request {
-        Request::RecordStart(_) if !cfg!(windows) => Some("recording the screen"),
+        Request::RecordStart(_) => Some("recording the screen"),
         Request::ExtractFrames(_) => Some("extracting frames from a recording"),
         _ => None,
     }
@@ -98,7 +98,7 @@ pub(crate) async fn check(client: &Client, request: &Request, state: &State) -> 
             "selections are drawn by the person at the screen; agents pass a display or region",
         ));
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", windows)))]
     if let Some(what) = not_here_yet(request) {
         return Err(pinakin_core::Error::Unsupported(what).into());
     }
