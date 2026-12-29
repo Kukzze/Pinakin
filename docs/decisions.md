@@ -815,6 +815,11 @@ PATCH for fixes only, MINOR for features and for anything users have to change a
 
 **Your list is taken as written.** A folder that doesn't exist yet is kept, as for the output folders, and `folders = []` stays empty and turns the Library off. It is never refilled with the defaults.
 
+### D136. What a Library file is, and what `extract_frames` reads
+**A Library file** (`library::library_file`, #148) is a `.png`, `.jpg`, `.jpeg` or `.mp4` file, in any case, that lies inside a chosen folder or its subfolders once links are resolved. These are the formats Pinakin itself writes and reads; others can be added when the Library can show them. The type comes from the name, so the check never opens the file. It is separate from the gallery's check (D67).
+
+**`extract_frames`** took any file anywhere under the video folder, so an agent could read a video that wasn't a capture, such as one of the user's own in a folder that is also in the Library. It now takes only what `list_captures` lists as a recording: a `pinakin-*.mp4` directly in the video folder, after links are resolved. A recording the user renames is refused.
+
 ## Open issues
 
 - **O1. Hyprland is unchecked (R11).** `pinakin shot` has been checked on niri only. The user will check Hyprland after setting up dual boot, around 2026-12-18 to 2026-12-19. Each milestone also needs COSMIC.
