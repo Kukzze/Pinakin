@@ -708,16 +708,16 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 The README opens with a 30-second tour of Pinakin. The user chose the length and the look, and asked for only the finished video in the repository, not its source.
 
 **Two files, in `media/`:**
-- `pinakin-showcase.gif` (800 px wide, 12 frames a second, 8.9 MB) plays in the README, silently. Clicking it downloads the MP4: GitHub's own page for the file says it is too big to show, so the link uses `?raw=true`.
-- `pinakin-showcase.mp4` (1080p, H.264, 6 MB) is the full version, with sound.
+- `pinakin-showcase.gif` (800 px wide, 12 frames a second, 9.1 MB) plays in the README, silently. Clicking it downloads the MP4: GitHub's own page for the file says it is too big to show, so the link uses `?raw=true`.
+- `pinakin-showcase.mp4` (1080p, H.264, 5.4 MB) is the full version, with sound.
 
 **Why a GIF.** GitHub's Markdown renderer removes a `<video>` tag that points at a file in the repository (checked with its `/markdown` API on 2026-12-25). Repository images do show.
 
-**What it shows.** Everything on screen is drawn, not recorded. The commands, their output, the approval prompt, the error code and the shape of the audit lines were checked against the code. The desktop app's window isn't shown, because its UI is being reworked.
+**What it shows.** Everything on screen is drawn, not recorded. The commands, their output, the approval prompt, the error code and the shape of the audit lines were checked against the code. Since 2026-12-29 it also shows what 0.2.0 added: the capture bar, the preview in the corner and drawing on a screenshot. Those are redrawn from the CSS, icons and wording in `app/ui`, larger than they are on a screen. The first version left the app's window out, because its UI was being reworked.
 
 **How it was made.** With Remotion 4.0.551, which is free for individuals and companies of up to three people. Every sound was synthesised with SoX, so there is no third-party audio. The source is on the maintainer's machine only, so changing the video needs that copy.
 
-**Releases don't carry it.** `.gitattributes` marks `media/` as `export-ignore`. Without that, `git archive` would add 15 MB to every source tarball.
+**Releases don't carry it.** `.gitattributes` marks `media/` as `export-ignore`. Without that, `git archive` would add about 15 MB to every source tarball.
 
 ## A smaller window, one capture card and a viewer (asked for on 2026-12-25)
 
