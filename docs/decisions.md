@@ -200,6 +200,7 @@ A successful result holds its images plus text blocks of JSON metadata. A failed
 - `list_captures {limit?, kind?}` takes `limit` from 1 to 200 (default 20) and `kind` of `screenshot` or `recording`.
 
 ### D49. `extract_frames` reads only Pinakin's recordings
+*Amended by D138: it now takes only what `list_captures` lists as a recording, not any file inside `video_dir`.*
 The path must resolve (symlinks followed) to a file inside the configured `video_dir`. Otherwise the error is `path_not_allowed`, or `not_found` if there is no such file. Without this, an agent could use the decoder to read any file the user can.
 
 ### D50. `list_captures` scans the output folders
@@ -815,7 +816,7 @@ PATCH for fixes only, MINOR for features and for anything users have to change a
 
 **Your list is taken as written.** A folder that doesn't exist yet is kept, as for the output folders, and `folders = []` stays empty and turns the Library off. It is never refilled with the defaults.
 
-### D136. What a Library file is, and what `extract_frames` reads
+### D138. What a Library file is, and what `extract_frames` reads
 **A Library file** (`library::library_file`, #148) is a `.png`, `.jpg`, `.jpeg` or `.mp4` file, in any case, that lies inside a chosen folder or its subfolders once links are resolved. These are the formats Pinakin itself writes and reads; others can be added when the Library can show them. The type comes from the name, so the check never opens the file. It is separate from the gallery's check (D67).
 
 **`extract_frames`** took any file anywhere under the video folder, so an agent could read a video that wasn't a capture, such as one of the user's own in a folder that is also in the Library. It now takes only what `list_captures` lists as a recording: a `pinakin-*.mp4` directly in the video folder, after links are resolved. A recording the user renames is refused.
