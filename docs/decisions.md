@@ -481,6 +481,11 @@ Hyprland 0.57.0 (2026-10-28) removed its old config format ("config: remove lega
 
 Settings › Shortcuts now offers two Hyprland snippets: `hyprland`, in Lua, one `hl.bind("SUPER + ALT + V", hl.dsp.exec_cmd("pinakin toggle"))` per action, for a file `~/.config/hypr/pinakin.lua` loaded with `require("pinakin")` (as the v0.57.2 example config shows for split files), and `hyprland_conf`, the old `bind =` lines for 0.56 and older. The UI was left alone while it is being reworked, so the second chip shows its id, `hyprland_conf`, rather than a name (O23). `config/hyprland.lua` joins `config/hyprland.conf`, and the packages install both. The start-up commands move to `hl.on("hyprland.start", function() hl.exec_cmd(...) end)`, also from the v0.57.2 example. The test that keeps the examples in step with the app covers all three files. None of this has run on Hyprland yet.
 
+### D134. Shell completions come from the program
+`pinakin completions SHELL` prints the script, made by `clap_complete` from the same definitions as the parser. The other way was to write the files at build time. The command won because the script always fits the program it comes from, also for a `cargo install` or a build from source, and because the packages and `install.sh` can call it too (#50). It is hidden from `pinakin --help`: people need it once.
+
+The shells are the ones `clap_complete` knows, so PowerShell comes along for Windows. Elvish does as well, but nobody has tried it.
+
 ## After M7
 
 ### D98. Drag-to-select, like the Snipping Tool (moves it into scope from review.md section 10)

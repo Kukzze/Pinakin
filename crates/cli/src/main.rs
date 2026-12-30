@@ -36,6 +36,9 @@ enum Command {
     },
     /// Run the MCP server for AI agents on stdin and stdout.
     Mcp,
+    /// Print the completion script for a shell.
+    #[command(hide = true)]
+    Completions { shell: clap_complete::Shell },
     /// Run the background service that owns all capture.
     Daemon,
     /// Show whether the daemon is running.
@@ -63,7 +66,7 @@ struct ShotArgs {
     format: Option<ImageFormat>,
 
     /// Output folder (default from config, else $XDG_PICTURES_DIR/Pinakin).
-    #[arg(long, value_name = "DIR")]
+    #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
     dir: Option<PathBuf>,
 }
 
@@ -83,7 +86,7 @@ struct ToggleArgs {
     fps: Option<u32>,
 
     /// Output folder (default from config, else $XDG_VIDEOS_DIR/Pinakin).
-    #[arg(long, value_name = "DIR")]
+    #[arg(long, value_name = "DIR", value_hint = clap::ValueHint::DirPath)]
     dir: Option<PathBuf>,
 }
 
@@ -130,6 +133,7 @@ async fn main() -> ExitCode {
         Command::Toggle(args) => toggle(args, cli.verbose).await,
         Command::Private { state } => private(state, cli.verbose).await,
         Command::Mcp => mcp(cli.verbose).await,
+        Command::Completions { shell } => completions(shell),
         Command::Daemon => daemon().await,
         Command::Status => status().await,
     }
@@ -255,6 +259,19 @@ async fn private(state: Option<OnOff>, verbose: bool) -> ExitCode {
         Ok(Response::Ok(other)) => fail("daemon_protocol", format!("unexpected reply {other:?}")),
         Ok(Response::Error(e)) => fail(&e.code, e.message),
         Err(e) => fail(e.code(), e),
+    }
+}
+
+/// Prints the script that completes `pinakin` in `shell` (D134).
+fn completions(shell: clap_complete::Shell) -> ExitCode {
+    use std::io::Write;
+
+    let mut cli = <Cli as clap::CommandFactory>::command();
+    let mut script = Vec::new();
+    clap_complete::generate(shell, &mut cli, "pinakin", &mut script);
+    match std::io::stdout().write_all(&script) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => fail("io", format!("writing the script: {e}")),
     }
 }
 
