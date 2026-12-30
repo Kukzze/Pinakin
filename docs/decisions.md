@@ -87,8 +87,8 @@ The daemon's working directory isn't the caller's, so the CLI makes `--dir` abso
 ### D24. An uncropped PNG is copied byte for byte; anything else is re-encoded
 A full-screen PNG keeps the portal's exact bytes. A crop, a JPEG, or a portal image that isn't a PNG is decoded and re-encoded with the `image` crate. A file that can't be decoded gives `image_error`, nothing is written, and the portal's file is kept.
 
-### D25. Minimum Rust version 1.89
-`File::try_lock`, used for the single-instance lock, is stable from 1.89.
+### D25. Minimum Rust version 1.92
+`File::try_lock`, used for the single-instance lock, is stable from 1.89. Since M3 that was not enough on Linux: the GStreamer crates (0.25) need 1.92, and so does Tauri. CI only built with the newest Rust, so nobody noticed. Now the whole workspace declares 1.92, and a CI job builds the CLI and the app with exactly the version in `Cargo.toml`. When a crate or a feature needs a newer one, raise it there, in `packaging/install.sh`, `packaging/build-package.sh` and the rpm spec, and in `docs/install.md` and `docs/CONTRIBUTING.md`.
 
 ## M3
 
@@ -266,7 +266,7 @@ The VA-API H.264 encoders on the build machine refuse frames under 32 pixels on 
 ## M6
 
 ### D60. The app is a workspace member, built on demand
-`app/src-tauri` (package `pinakin-app`) is in the workspace but not in `default-members`, so `cargo build` and `cargo test` still work without WebKitGTK. Build it with `cargo build -p pinakin-app`, or `--workspace`. Tauri 2.13 needs Rust 1.92, so only this crate sets `rust-version = "1.92"`; the other crates keep 1.89.
+`app/src-tauri` (package `pinakin-app`) is in the workspace but not in `default-members`, so `cargo build` and `cargo test` still work without WebKitGTK. Build it with `cargo build -p pinakin-app`, or `--workspace`. Tauri 2.13 needs Rust 1.92, so only this crate sets `rust-version = "1.92"`; the other crates keep 1.89. *Since D25 was corrected, all of them need 1.92.*
 
 ### D61. A plain frontend, with no npm
 The window is plain HTML, CSS and JavaScript modules in `app/ui`, loaded through Tauri's global API (`withGlobalTauri`). There is no bundler, no framework and no `node_modules`, so building the app needs only Cargo. `custom-protocol` is always on, so the window is always served from the files built into the binary.
