@@ -2,8 +2,12 @@
 // reads files, so client components can import it.
 
 export const SITE_NAME = 'Pinakin';
-/** Where GitHub Pages serves the site, without a slash at the end. */
-export const SITE_URL = 'https://youngoat911.github.io/pinakin';
+/**
+ * Where GitHub Pages serves the site, without a slash at the end. The path
+ * is the repository's name, capital P included: Pages paths are
+ * case-sensitive, and /pinakin/ doesn't exist.
+ */
+export const SITE_URL = 'https://youngoat911.github.io/Pinakin';
 export const REPO_URL = 'https://github.com/youngoat911/pinakin';
 export const TAGLINE = 'Screenshots and screen recording for Linux on Wayland, that AI agents can use over MCP';
 

@@ -1,7 +1,8 @@
 // Pinakin's website is static files (output: 'export'), served by GitHub
-// Pages at https://youngoat911.github.io/pinakin/. The workflow sets
-// PAGES_BASE_PATH=/pinakin; leave it unset to try the site at the root of
-// a local server.
+// Pages at https://youngoat911.github.io/Pinakin/. The workflow sets
+// PAGES_BASE_PATH=/Pinakin (the repository's name, capital P included:
+// Pages paths are case-sensitive); leave it unset to try the site at the
+// root of a local server.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
