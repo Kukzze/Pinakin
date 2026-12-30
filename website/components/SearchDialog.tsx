@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { GITHUB_LINKS, withBase } from '@/lib/site';
 import type { SearchEntry } from '@/lib/types';
-import { SEARCH_EVENT, openSearch } from './events';
+import { SEARCH_EVENT, openSearch, scrollToHash } from './events';
 import { IconArrowRight, IconClose, IconSearch } from './icons';
 
 const MAX_RESULTS = 12;
@@ -250,8 +250,11 @@ export default function SearchDialog() {
   }, [active, open, options]);
 
   const go = (href: string) => {
-    router.push(href);
     hide();
+    // A section of this page: the router wouldn't scroll if the address already ends in its #id.
+    const url = new URL(withBase(href), location.href);
+    if (url.hash && url.pathname === location.pathname && scrollToHash(url.hash)) return;
+    router.push(href);
   };
 
   const onChange = (event: ChangeEvent<HTMLInputElement>) => {
