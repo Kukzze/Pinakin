@@ -1,7 +1,7 @@
 # Pinakin's website
 
 The home page, the downloads and the docs, at
-<https://youngoat911.github.io/pinakin/>. It's a Next.js site exported as
+<https://youngoat911.github.io/Pinakin/>. It's a Next.js site exported as
 static files: no server, no analytics, nothing loaded from other sites.
 [D124](../docs/decisions.md) has the reasons.
 
@@ -58,7 +58,7 @@ either as a page of its own or as one more section of a page.
 The Website workflow builds the site on every pull request that changes
 the docs or the site, and publishes it on every push to `main` that does.
 GitHub Pages must be set to "GitHub Actions" once, in Settings › Pages ›
-Source. The workflow sets `PAGES_BASE_PATH=/pinakin`, as Pages serves the
+Source. The workflow sets `PAGES_BASE_PATH=/Pinakin`, as Pages serves the
 site under that path.
 
 The version comes from `Cargo.toml`, so a release needs no change here.
