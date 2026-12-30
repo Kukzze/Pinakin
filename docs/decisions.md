@@ -78,6 +78,8 @@ After 30 s, the daemon calls `Request.Close` on the pending request, so the port
 ### D21. Cropping maps logical coordinates onto the portal image (R16)
 The portal image is taken to cover the bounding box of all monitors. Pixels per logical unit is the image size divided by that box, computed separately for x and y. This assumes uniform scales, such as the tested 1× and 2× layouts. Scoped screenshots now fail when scales differ or are unknown; mixed-scale setups still need real hardware testing (O3).
 
+Each edge of the crop goes to the nearest pixel, so it reaches at most half a pixel outside the region. Below scale 1 a region can be smaller than a pixel; then the crop is the one pixel that the region is in. Property tests (`crates/core/tests/geometry.rs`) check both on random layouts, at scales from 0.25 to 3.
+
 ### D22. JPEG output
 JPEGs are saved at quality 90, with the `.jpg` extension, and any alpha channel is dropped. `--format` accepts `png`, `jpeg` or `jpg`. In the config, `screenshot_format` takes `png` or `jpeg`, with `jpg` as an alias.
 
