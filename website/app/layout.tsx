@@ -6,6 +6,7 @@ import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
 import CopyHandler from '@/components/CopyHandler';
+import HashLinks from '@/components/shell-hash-links';
 import Footer from '@/components/Footer';
 import SearchDialog from '@/components/SearchDialog';
 import ShellFrame from '@/components/shell-frame';
@@ -91,6 +92,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
         </ShellFrame>
         <SearchDialog />
         <CopyHandler />
+        <HashLinks />
         <Toaster />
       </body>
     </html>
