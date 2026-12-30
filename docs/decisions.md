@@ -231,6 +231,14 @@ A request may carry `"client": {"kind": "user" | "agent", "name", "tool"?}` next
 - The runtime state is not saved: a restarted daemon starts from the config value again.
 - Agents cannot switch it (`agent_not_allowed`).
 
+### D136. Private mode with a time
+`pinakin private on --for 10m` sends `for_secs` with `on: true`, at most a day. `status` and the reply give the seconds that are left.
+- **No timer runs.** The daemon keeps the time at which private mode ends, and compares it with the clock whenever something asks: a request, a capture that waited, or `status`. So there is no old timer that could end a newer private mode, and nothing to cancel. Every switch, from anybody, replaces the state and its time together.
+- **Late, but never early.** It counts on the monotonic clock, which nobody can set. On Linux that clock stands still during a suspend, so private mode can last longer than asked.
+- **The app and the tray** poll `status` every second, so they follow by themselves. They don't show the time yet.
+- **A restart** starts from the config, as in D54, and forgets the time.
+- **An older daemon** refuses the unknown field, so private mode is not switched at all. The CLI says so. Without `--for` the field isn't sent, and nothing changes for it.
+
 ### D55. Scope for agents (R4)
 An agent's `screenshot` or `record_start` without a `display` or `region` fails with `scope_denied`. `[privacy] agent_full_display = true` (a new key) allows it, as R4 asks. "Full display" is read as "everything": all monitors for a screenshot, or the monitor picked in the dialog for a recording. Passing a whole monitor by name is always allowed. The user's own captures have no scope rule.
 

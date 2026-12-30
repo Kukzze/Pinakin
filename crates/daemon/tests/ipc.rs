@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use pinakin_core::{Display, Rect};
 use pinakin_daemon::client::{self, ClientError};
-use pinakin_daemon::protocol::{ListArgs, PrivateArgs, Reply, Request, Response};
+use pinakin_daemon::protocol::{Client, ListArgs, MAX_PRIVATE_SECS, PrivateArgs, Reply, Request, Response};
 #[cfg(not(target_os = "linux"))]
 use pinakin_daemon::protocol::{RecordArgs, ScreenshotArgs};
 use pinakin_daemon::recording::VideoSource;
@@ -118,7 +118,7 @@ async fn the_daemon_answers_over_its_channel() {
     ok(&socket, Request::Status).await;
 
     let Reply::PrivateMode(state) =
-        ok(&socket, Request::SetPrivateMode(PrivateArgs { on: Some(true) })).await
+        ok(&socket, Request::SetPrivateMode(PrivateArgs { on: Some(true), for_secs: None })).await
     else {
         panic!("not private mode")
     };
@@ -187,13 +187,13 @@ async fn windows_takes_screenshots_unless_private_mode_is_on() {
     let (socket, stop, task) = serve(ready(options(tmp.path())));
     let shot = Request::Screenshot(ScreenshotArgs::default());
 
-    ok(&socket, Request::SetPrivateMode(PrivateArgs { on: Some(true) })).await;
+    ok(&socket, Request::SetPrivateMode(PrivateArgs { on: Some(true), for_secs: None })).await;
     match client::call(&socket, &shot).await.unwrap() {
         Response::Error(e) => assert_eq!(e.code, "private_mode", "{}", e.message),
         Response::Ok(reply) => panic!("worked in private mode: {reply:?}"),
     }
     assert!(!shots.exists(), "private mode let a screenshot through");
-    ok(&socket, Request::SetPrivateMode(PrivateArgs { on: Some(false) })).await;
+    ok(&socket, Request::SetPrivateMode(PrivateArgs { on: Some(false), for_secs: None })).await;
 
     let saved = match client::call(&socket, &shot).await.unwrap() {
         Response::Ok(Reply::Screenshot(saved)) => saved,
@@ -369,13 +369,13 @@ async fn windows_records_until_somebody_stops_it() {
     let second = started(record(args.clone()).await);
     let Reply::Status(status) = ok(&socket, Request::Status).await else { panic!("not a status") };
     assert_eq!(status.active[0].target, "region 100,100 201x121");
-    let on = Request::SetPrivateMode(PrivateArgs { on: Some(true) });
+    let on = Request::SetPrivateMode(PrivateArgs { on: Some(true), for_secs: None });
     let Reply::PrivateMode(state) = ok(&socket, on).await else { panic!("not private mode") };
     let saved = state.stopped.expect("private mode stops it");
     assert_eq!(saved.path, second.path);
     check(&saved, 0.0);
     assert_eq!(code(record(args).await), "private_mode");
-    ok(&socket, Request::SetPrivateMode(PrivateArgs { on: Some(false) })).await;
+    ok(&socket, Request::SetPrivateMode(PrivateArgs { on: Some(false), for_secs: None })).await;
 
     // So does the end of the daemon.
     let last = started(record(RecordArgs { display: display(), ..Default::default() }).await);
@@ -413,6 +413,76 @@ async fn capture_is_unsupported_here() {
     ok(&socket, Request::Status).await;
     assert!(!tmp.path().join("shots").exists(), "no screenshot folder was made");
 
+    stop.send(()).unwrap();
+    task.await.unwrap();
+}
+
+/// D136 in real time. `private.rs` checks the exact end with a made-up clock.
+#[tokio::test(flavor = "multi_thread")]
+async fn private_mode_with_a_time_ends_by_itself() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (socket, stop, task) = serve(ready(options(tmp.path())));
+    let switch = async |on: bool, for_secs: Option<u64>| {
+        let request = Request::SetPrivateMode(PrivateArgs { on: Some(on), for_secs });
+        let Reply::PrivateMode(p) = ok(&socket, request).await else { panic!("not private mode") };
+        (p.on, p.secs_left)
+    };
+    let status = async || {
+        let Reply::Status(s) = ok(&socket, Request::Status).await else { panic!("not a status") };
+        (s.private_mode, s.private_secs_left)
+    };
+    let agent = async || {
+        let request = Request::ListDisplays.by(Client::agent("claude-code", "list_displays"));
+        match client::call(&socket, &request).await.unwrap() {
+            Response::Ok(_) => "ok".to_owned(),
+            Response::Error(e) => e.code,
+        }
+    };
+    let past_the_end = || tokio::time::sleep(Duration::from_millis(1100));
+
+    assert_eq!(switch(true, Some(1)).await, (true, Some(1)));
+    assert_eq!((status().await, agent().await.as_str()), ((true, Some(1)), "private_mode"));
+    past_the_end().await;
+    assert_eq!((status().await, agent().await.as_str()), ((false, None), "ok"));
+
+    // A later `on` replaces the time.
+    switch(true, Some(1)).await;
+    assert_eq!(switch(true, None).await, (true, None));
+    past_the_end().await;
+    assert_eq!(status().await, (true, None));
+
+    // So does an `off`: the old time can't end what is switched on after it.
+    switch(true, Some(1)).await;
+    assert_eq!(switch(false, None).await, (false, None));
+    switch(true, Some(3600)).await;
+    past_the_end().await;
+    let (on, left) = status().await;
+    assert!(on && (3590..3600).contains(&left.unwrap()), "{left:?}");
+
+    // A restarted daemon starts from the config again, without the time.
+    stop.send(()).unwrap();
+    task.await.unwrap();
+    let (socket, stop, task) = serve(ready(options(tmp.path())));
+    let Reply::Status(s) = ok(&socket, Request::Status).await else { panic!("not a status") };
+    assert_eq!((s.private_mode, s.private_secs_left), (false, None));
+    stop.send(()).unwrap();
+    task.await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_time_that_makes_no_sense_switches_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (socket, stop, task) = serve(ready(options(tmp.path())));
+    for (on, for_secs) in [(None, 60), (Some(false), 60), (Some(true), 0), (Some(true), MAX_PRIVATE_SECS + 1)]
+    {
+        let request = Request::SetPrivateMode(PrivateArgs { on, for_secs: Some(for_secs) });
+        let Response::Error(e) = client::call(&socket, &request).await.unwrap() else {
+            panic!("{on:?} for {for_secs}")
+        };
+        assert_eq!(e.code, "invalid_request");
+        let Reply::Status(s) = ok(&socket, Request::Status).await else { panic!("not a status") };
+        assert!(!s.private_mode, "{on:?} for {for_secs}");
+    }
     stop.send(()).unwrap();
     task.await.unwrap();
 }

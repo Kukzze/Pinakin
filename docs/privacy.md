@@ -64,10 +64,18 @@ is on:
 Agents can't switch it (`agent_not_allowed`), but see above: a program that
 runs commands as you can run `pinakin private off`.
 
-Private mode lives in the daemon's memory. When the daemon restarts (after
-a crash, a logout, or `systemctl --user restart pinakin`), it starts from
-`private_mode` in the config again. Set `private_mode = true` under
-`[privacy]` to keep it on across restarts.
+`pinakin private on --for 10m` turns it off again by itself, so you can't
+forget it after a meeting. Any later `on` or `off` replaces the time, from
+wherever you switch it: `pinakin private on` without a time leaves it on
+until you turn it off. It never ends early, also not if someone changes the
+clock. It can end late: on Linux the time doesn't run while the computer
+sleeps.
+
+Private mode lives in the daemon's memory, and so does its time. When the
+daemon restarts (after a crash, a logout, or `systemctl --user restart
+pinakin`), it starts from `private_mode` in the config again, which can be
+before the time is up. Set `private_mode = true` under `[privacy]` to keep it
+on across restarts.
 
 ### Scope
 
