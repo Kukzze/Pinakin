@@ -11,7 +11,7 @@ name = "pinakin"
 path = "src/main.rs"
 
 [dependencies]
-pinakin-core.workspace = true
+pinakin-core = { workspace = true, features = ["clap"] }
 pinakin-daemon.workspace = true
 pinakin-mcp.workspace = true
 tokio.workspace = true
