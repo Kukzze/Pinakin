@@ -29,6 +29,7 @@ impl Env {
     /// binary finds it running and never spawns its own.
     async fn start(bus: &PrivateBus) -> Env {
         let tmp = tempfile::tempdir().unwrap();
+        let audit_log = tmp.path().join("state/pinakin/audit.jsonl");
         let opts = Options {
             runtime_dir: tmp.path().join("run/pinakin"),
             config_path: tmp.path().join("config/pinakin/config.toml"),
@@ -38,7 +39,7 @@ impl Env {
             displays: Arc::new(Vec::new()),
             video_source: VideoSource::TestPattern { num_buffers: None },
             restore_tokens: None,
-            audit_log: None,
+            audit_log: Some(audit_log),
             approvals: None,
             approval_timeout: Duration::from_secs(30),
             frozen_ttl: std::time::Duration::from_secs(300),
@@ -137,6 +138,22 @@ async fn toggle_starts_then_stops_a_recording() {
 
     let status = stdout(&env.run(&["status"]).await);
     assert!(status.contains("recording: none"), "{status}");
+
+    let audit = std::fs::read_to_string(env.tmp.path().join("state/pinakin/audit.jsonl")).unwrap();
+    assert!(!audit.contains("already_recording"), "unexpected already_recording in audit log:\n{audit}");
+    env.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn toggle_parses_negative_region_without_equals() {
+    let bus = PrivateBus::start();
+    let env = Env::start(&bus).await;
+
+    let out = env.toggle(&["--region", "-10,-10,200,200"]).await;
+
+    assert!(!out.status.success());
+    assert_ne!(out.status.code(), Some(2), "clap rejected negative region: {}", stderr(&out));
+    assert!(stderr(&out).contains("[no_display]"), "{}", stderr(&out));
     env.stop().await;
 }
 

@@ -239,7 +239,7 @@ async fn a_request_that_was_read_is_not_sent_again() {
     assert_eq!(daemon.await.unwrap(), "{\"cmd\":\"status\"}\n");
 }
 
-/// Someone else's pipe: nothing is sent, and no daemon is started (D124).
+/// Someone else's pipe: nothing is sent, and no daemon is started (D146).
 #[cfg(windows)]
 #[tokio::test]
 async fn a_pipe_of_another_user_is_refused() {

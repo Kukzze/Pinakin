@@ -385,6 +385,18 @@ impl Drop for Pending<'_> {
     }
 }
 
+pub(crate) fn validate_screenshot_args(args: &ScreenshotArgs) -> Result<(), ErrorReply> {
+    if args.display.is_some() && args.region.is_some() {
+        return Err(ErrorReply::new("invalid_request", "pass either a display or a region, not both"));
+    }
+    if let Some(dir) = &args.dir
+        && !dir.is_absolute()
+    {
+        return Err(ErrorReply::new("invalid_request", "dir must be an absolute path"));
+    }
+    Ok(())
+}
+
 async fn screenshot(
     args: ScreenshotArgs,
     client: &Client,
@@ -398,19 +410,13 @@ async fn screenshot(
         target: describe_target(args.display.as_deref(), args.region.as_ref(), false),
     };
 
+    validate_screenshot_args(&args)?;
     let target = match (args.display, args.region) {
-        (Some(_), Some(_)) => {
-            return Err(ErrorReply::new("invalid_request", "pass either a display or a region, not both"));
-        }
+        (Some(_), Some(_)) => unreachable!("validated above"),
         (Some(name), None) => Target::Display(name),
         (None, Some(rect)) => Target::Region(rect),
         (None, None) => Target::Full,
     };
-    if let Some(dir) = &args.dir
-        && !dir.is_absolute()
-    {
-        return Err(ErrorReply::new("invalid_request", "dir must be an absolute path"));
-    }
 
     // Read on every request, so edits take effect without a restart (5.5).
     let config = Config::load(&opts.config_path)?;

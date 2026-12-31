@@ -5,7 +5,7 @@
 //! pipe takes local clients only, and its default permissions let other
 //! users open it for reading but not send a request. Another user can create
 //! a pipe of that name before the daemon does, so a client gets the pipe only
-//! once it has checked that its own user serves it (D124).
+//! once it has checked that its own user serves it (D146).
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -147,7 +147,7 @@ mod imp {
 
     /// Fails unless the process that serves `pipe` runs as `me`. A step that
     /// fails counts as untrusted too. The pid can't have gone to another
-    /// process: the pipe holds on to the one that created it (D124).
+    /// process: the pipe holds on to the one that created it (D146).
     pub fn check_server(pipe: &NamedPipeClient, me: &UserSid) -> Result<(), ClientError> {
         let mut pid = 0;
         // SAFETY: the pipe is open, and `pid` takes the answer.
