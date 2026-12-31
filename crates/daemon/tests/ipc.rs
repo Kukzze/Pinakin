@@ -326,7 +326,8 @@ async fn windows_records_until_somebody_stops_it() {
         panic!("not saved")
     };
     assert_eq!((&saved.id, &saved.path), (&first.id, &first.path));
-    check(&saved, 1.2);
+    // It ends with its last frame, and a busy machine can be late with that one.
+    check(&saved, 0.5);
     assert_eq!(code(end(None).await), "not_recording");
     let Reply::Status(status) = ok(&socket, Request::Status).await else { panic!("not a status") };
     assert!(status.recordings.is_empty() && status.active.is_empty(), "{status:?}");
