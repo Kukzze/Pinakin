@@ -323,6 +323,85 @@ async fn parallel_requests_from_a_new_agent_ask_once() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn invalid_requests_fail_before_asking_for_approval() {
+    let env = Env::start("agent_approval = \"ask-once\"").await;
+    let notes = MockNotifications::start(&env.bus, Answer::Allow).await;
+
+    let cases = [
+        (
+            Request::RecordStart(RecordArgs { region: Some(rect(0, 0, 16, 16)), ..Default::default() }),
+            "invalid_region",
+        ),
+        (
+            Request::RecordStart(RecordArgs {
+                display: Some("A".into()),
+                region: Some(rect(0, 0, 40, 40)),
+                ..Default::default()
+            }),
+            "invalid_request",
+        ),
+        (
+            Request::RecordStart(RecordArgs {
+                display: Some("A".into()),
+                fps: Some(0),
+                ..Default::default()
+            }),
+            "invalid_request",
+        ),
+        (
+            Request::RecordStart(RecordArgs {
+                display: Some("A".into()),
+                dir: Some(PathBuf::from("rel")),
+                ..Default::default()
+            }),
+            "invalid_request",
+        ),
+        (
+            Request::Screenshot(ScreenshotArgs {
+                display: Some("A".into()),
+                region: Some(rect(0, 0, 10, 10)),
+                ..Default::default()
+            }),
+            "invalid_request",
+        ),
+        (
+            Request::Screenshot(ScreenshotArgs {
+                display: Some("A".into()),
+                dir: Some(PathBuf::from("rel")),
+                ..Default::default()
+            }),
+            "invalid_request",
+        ),
+        (Request::ListCaptures(ListArgs { limit: Some(0), kind: None }), "invalid_request"),
+        (
+            Request::ExtractFrames(FramesArgs {
+                path: env.videos.join("x.mp4"),
+                timestamps: vec![],
+                max_edge: None,
+            }),
+            "invalid_request",
+        ),
+        (
+            Request::ExtractFrames(FramesArgs {
+                path: env.videos.join("x.mp4"),
+                timestamps: vec![0.0],
+                max_edge: Some(8),
+            }),
+            "invalid_request",
+        ),
+    ];
+    for (req, expected) in cases {
+        assert_eq!(env.agent("claude-code", req.clone()).await.unwrap_err(), expected, "{req:?}");
+    }
+    assert!(notes.shown().is_empty(), "invalid requests must not prompt: {:?}", notes.shown());
+    assert!(!env.approvals.exists(), "invalid requests must not remember the client");
+
+    assert!(env.agent("claude-code", shot_of("A")).await.is_ok());
+    assert_eq!(notes.shown().len(), 1);
+    env.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn denied_or_dismissed_prompts_refuse_and_ask_again() {
     let env = Env::start("").await;
     let notes = MockNotifications::start(&env.bus, Answer::Deny).await;
