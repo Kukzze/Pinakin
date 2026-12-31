@@ -25,7 +25,7 @@ pub enum ClientError {
     Unavailable(Duration),
     #[error("could not start the daemon: {0}")]
     Spawn(#[source] io::Error),
-    /// On Windows, another user may be serving the daemon's pipe (D124).
+    /// On Windows, another user may be serving the daemon's pipe (D146).
     #[error("{0}, so Pinakin sent nothing; end that process or restart Windows, then try again")]
     Untrusted(String),
     #[error("talking to the daemon failed: {0}")]

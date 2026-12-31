@@ -216,6 +216,20 @@ async fn invalid_arguments_fail_before_any_capture() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn negative_region_coordinates_parse_without_equals() {
+    let bus = PrivateBus::start();
+    let portal_dir = tempfile::tempdir().unwrap();
+    let _portal = MockPortal::start(&bus, FULL, portal_dir.path()).await;
+    let env = Env::new(&bus);
+
+    let out = env.shot(&["--region", "-10,-10,200,200"]).await;
+
+    assert!(!out.status.success());
+    assert_ne!(out.status.code(), Some(2), "clap rejected negative region: {}", stderr(&out));
+    assert!(stderr(&out).contains("[no_display]"), "{}", stderr(&out));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn daemon_errors_are_printed_with_codes() {
     let cases = [
         (Some(Reply::Code(2)), vec![], "[portal_denied]"),

@@ -26,11 +26,16 @@ pub(crate) async fn displays(state: &State) -> Result<DisplayList, ErrorReply> {
     Ok(DisplayList { displays })
 }
 
-pub(crate) async fn list_captures(args: ListArgs, state: &State) -> Result<CaptureList, ErrorReply> {
+pub(crate) fn validate_list_args(args: &ListArgs) -> Result<usize, ErrorReply> {
     let limit = args.limit.unwrap_or(DEFAULT_LIST_LIMIT);
     if !(1..=MAX_LIST_LIMIT).contains(&limit) {
         return Err(invalid(format!("limit must be between 1 and {MAX_LIST_LIMIT}")));
     }
+    Ok(limit)
+}
+
+pub(crate) async fn list_captures(args: ListArgs, state: &State) -> Result<CaptureList, ErrorReply> {
+    let limit = validate_list_args(&args)?;
     let config = Config::load(&state.opts.config_path)?;
     let captures = tokio::task::spawn_blocking(move || {
         let dirs = [config.output.screenshot_dir.as_path(), config.output.video_dir.as_path()];
@@ -55,7 +60,7 @@ fn inside(path: &Path, dir: &Path) -> Result<std::path::PathBuf, ErrorReply> {
     if path.starts_with(&dir) && path.is_file() { Ok(path) } else { Err(not_allowed()) }
 }
 
-pub(crate) async fn extract_frames(args: FramesArgs, state: &State) -> Result<FrameList, ErrorReply> {
+pub(crate) fn validate_frame_args(args: &FramesArgs) -> Result<u32, ErrorReply> {
     if args.timestamps.is_empty() || args.timestamps.len() > MAX_FRAMES {
         return Err(invalid(format!("pass 1 to {MAX_FRAMES} timestamps")));
     }
@@ -63,6 +68,11 @@ pub(crate) async fn extract_frames(args: FramesArgs, state: &State) -> Result<Fr
     if !(16..=8192).contains(&max_edge) {
         return Err(invalid("max_edge must be between 16 and 8192"));
     }
+    Ok(max_edge)
+}
+
+pub(crate) async fn extract_frames(args: FramesArgs, state: &State) -> Result<FrameList, ErrorReply> {
+    let max_edge = validate_frame_args(&args)?;
     let config = Config::load(&state.opts.config_path)?;
     // Agents may only read Pinakin's recordings, not any file the user can.
     let path = inside(&args.path, &config.output.video_dir)?;

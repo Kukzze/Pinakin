@@ -29,7 +29,7 @@ After saving, Pinakin deletes the image the portal wrote for that request, and o
 ### D9. Errors carry a stable code
 Every error has a machine-readable code, and the CLI prints `pinakin: error [code]: message`. The codes so far are:
 
-`no_session_bus`, `portal_unavailable`, `portal_cancelled`, `portal_denied`, `portal_timeout`, `portal_protocol`, `unsupported_uri`, `no_display`, `invalid_region`, `invalid_request`, `config_invalid`, `image_error`, `no_output_dir`, `io`, `daemon_unavailable`, `daemon_protocol`, `daemon_start`, `internal`. Later milestones added more, among them `private_mode`, `scope_denied`, `agent_not_allowed`, `encoder_unavailable`, `selection_gone` (D98) and `daemon_untrusted` (D124).
+`no_session_bus`, `portal_unavailable`, `portal_cancelled`, `portal_denied`, `portal_timeout`, `portal_protocol`, `unsupported_uri`, `no_display`, `invalid_region`, `invalid_request`, `config_invalid`, `image_error`, `no_output_dir`, `io`, `daemon_unavailable`, `daemon_protocol`, `daemon_start`, `internal`. Later milestones added more, among them `private_mode`, `scope_denied`, `agent_not_allowed`, `encoder_unavailable`, `selection_gone` (D98) and `daemon_untrusted` (D146).
 
 ### D10. Logging goes to stderr, with `--verbose` raising the level to debug
 A process run by systemd has its stderr routed to the journal. `RUST_LOG` overrides the level. Also see open issue O2.
@@ -702,7 +702,7 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 - Capture, recording and the approval prompt on Windows and macOS. *Screenshots on Windows: done in D126.*
 - Packaging for Windows and macOS.
 - The desktop app, which stays Linux-only while its UI is reworked.
-- O25: checking who serves the pipe. *Done in D124.*
+- O25: checking who serves the pipe. *Done in D146.*
 
 ## Showcase video (asked for on 2026-12-25)
 
@@ -710,16 +710,16 @@ The user wants Pinakin on Windows and macOS too, Windows first. Nobody here has 
 The README opens with a 30-second tour of Pinakin. The user chose the length and the look, and asked for only the finished video in the repository, not its source.
 
 **Two files, in `media/`:**
-- `pinakin-showcase.gif` (800 px wide, 12 frames a second, 8.9 MB) plays in the README, silently. Clicking it downloads the MP4: GitHub's own page for the file says it is too big to show, so the link uses `?raw=true`.
-- `pinakin-showcase.mp4` (1080p, H.264, 6 MB) is the full version, with sound.
+- `pinakin-showcase.gif` (800 px wide, 12 frames a second, 9.1 MB) plays in the README, silently. Clicking it downloads the MP4: GitHub's own page for the file says it is too big to show, so the link uses `?raw=true`.
+- `pinakin-showcase.mp4` (1080p, H.264, 5.4 MB) is the full version, with sound.
 
 **Why a GIF.** GitHub's Markdown renderer removes a `<video>` tag that points at a file in the repository (checked with its `/markdown` API on 2026-12-25). Repository images do show.
 
-**What it shows.** Everything on screen is drawn, not recorded. The commands, their output, the approval prompt, the error code and the shape of the audit lines were checked against the code. The desktop app's window isn't shown, because its UI is being reworked.
+**What it shows.** Everything on screen is drawn, not recorded. The commands, their output, the approval prompt, the error code and the shape of the audit lines were checked against the code. Since 2026-12-29 it also shows what 0.2.0 added: the capture bar, the preview in the corner and drawing on a screenshot. Those are redrawn from the CSS, icons and wording in `app/ui`, larger than they are on a screen. The first version left the app's window out, because its UI was being reworked.
 
 **How it was made.** With Remotion 4.0.551, which is free for individuals and companies of up to three people. Every sound was synthesised with SoX, so there is no third-party audio. The source is on the maintainer's machine only, so changing the video needs that copy.
 
-**Releases don't carry it.** `.gitattributes` marks `media/` as `export-ignore`. Without that, `git archive` would add 15 MB to every source tarball.
+**Releases don't carry it.** `.gitattributes` marks `media/` as `export-ignore`. Without that, `git archive` would add about 15 MB to every source tarball.
 
 ## A smaller window, one capture card and a viewer (asked for on 2026-12-25)
 
@@ -806,9 +806,24 @@ Pinakin opens as a bar of 500×172 with New, the mode, area or full screen, and 
 ### D123. How a version number is chosen
 PATCH for fixes only, MINOR for features and for anything users have to change after upgrading, and MAJOR, from 1.0.0 on, for changes that break config files, commands or MCP tools. Before 1.0.0 such a change raises MINOR. There are no beta versions: an rpm version can't contain `-`, `check-version.sh` doesn't read such names, and a dry run already gives testers every package. Each release's notes have the same parts: What's new, Fixes, Upgrading and For developers. The rules are in [releasing.md](releasing.md#choosing-the-version).
 
+## The website (2026-12-30)
+
+### D124. A website with the downloads and three pages of docs, in Next.js
+The user asked for a website where people can download Pinakin and share it, with detailed docs, and then for it in Next.js rather than Python, with only a few pages. It's a Next.js site in `website/`, exported as static files and published on GitHub Pages by the Website workflow, on each push to `main` that changes the docs or the site. Pinakin has no server, so neither does the site. Its npm packages are the site's own: building the app still needs only Cargo (D61).
+
+**Pages.** The home page, and three docs pages made at build time from the Markdown in `docs/`: Install (`install.md`), Use Pinakin (`usage.md`, then `compositors.md`) and AI agents (`mcp.md`, then `privacy.md`). So the docs are still written in one place, and read the same on GitHub. The files for contributors and maintainers (CONTRIBUTING, releasing, the release checklist, the apt repository and this one) get no page: links to them go to GitHub, as do links to files outside `docs/`. Every page has the sidebar, search (Ctrl+K, over an index made at build time), "On this page", "Edit on GitHub", and Previous and Next.
+
+**The look** is the app's: a dark sidebar with a brand block in the accent colour, a white reading column, a dark theme that follows the system, and the showcase video's fonts (Space Grotesk, Inter, JetBrains Mono, cut down to Latin, served with the site under the OFL). The home page shows the showcase GIF, not the video: it plays by itself, like the README's. Readers who ask for reduced motion get a still and a play button. Four stills cut from the video are kept in `website/public/img/`, so they show the current app even before a new video reaches `main`.
+
+**Downloads.** The home page has a distro picker with each package's command and link. The version comes from `Cargo.toml` at build time, so a release changes nothing here; its links work once the release is published, as the README's do. The address follows the choice (`#arch`), so a link can open the page on one distro.
+
+**Sharing** is plain links to each site's share page, Copy link and, where the browser has one, the system's share sheet. The site loads nothing from other sites and has no analytics or cookies: Pinakin promises no telemetry, and its site shouldn't track either. The workflow turns off Next.js's own telemetry for the build.
+
+**Checks.** The build stops at a link between the docs to a page or heading that doesn't exist, so such a link fails the pull request. The site is left out of the source tarballs, like `media/`.
+
 ## The daemon's pipe on Windows (2026-12-27)
 
-### D124. A Windows client checks who serves the pipe (closes O25)
+### D146. A Windows client checks who serves the pipe (closes O25)
 Pipe names are global on Windows, so another user on the PC can create the daemon's pipe before the daemon does. Right after a client opens the pipe, and before it sends anything, it now checks that the process serving it runs as the same user. The check is in the Windows `connect` in `crates/daemon/src/transport.rs`, the only place that opens the pipe, so every client goes through it.
 
 **How it works.** `GetNamedPipeServerProcessId` names the process that created the pipe. The client opens that process (`PROCESS_QUERY_LIMITED_INFORMATION`) and its token (`TOKEN_QUERY`), and reads the user from it (`GetTokenInformation` with `TokenUser`). It does the same for itself, and compares the two with `EqualSid`. The calls come from `windows-sys` 0.61.2, which tokio already brings in.
@@ -909,7 +924,7 @@ The first three rows are from Microsoft's docs, which mention a border only for 
 - **O14. The Figma mock has one stale screen.** In "Home · light", the capture tiles still use dark colors. The app is right; only the mock needs fixing once the Figma plan allows edits.
 - **O23.** *Closed by D107.*
 - **O24. The release workflow hasn't run on a tag.** Dry runs cover everything up to the release files (D100), but the `attest` and `release` jobs run only on a tag, so they first run on the first real one. Check the draft before publishing it (`docs/releasing.md`).
-- **O25.** *Closed by D124.* Before a Windows client sends anything, it checks that the pipe's server runs as the same user: `GetNamedPipeServerProcessId`, then that process's token.
+- **O25.** *Closed by D146.* Before a Windows client sends anything, it checks that the pipe's server runs as the same user: `GetNamedPipeServerProcessId`, then that process's token.
 - **O26. Windows and macOS are barely tested on real machines (D113).** CI builds them and runs the portable tests. Screenshots on Windows were checked on one PC with one monitor (D126). One question is open on Windows: does a daemon started by an MCP host inside a job object stop when the host closes the job?
 
 ## Manual M3 check
