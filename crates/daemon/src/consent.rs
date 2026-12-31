@@ -70,6 +70,17 @@ fn approval_subject(client: &Client, request: &Request) -> Option<String> {
     Some(what)
 }
 
+fn validate_for_approval(request: &Request) -> Result<(), ErrorReply> {
+    match request {
+        Request::Screenshot(args) => crate::server::validate_screenshot_args(args),
+        #[cfg(target_os = "linux")]
+        Request::RecordStart(args) => crate::recording::validate_args(args),
+        Request::ListCaptures(args) => crate::library::validate_list_args(args).map(|_| ()),
+        Request::ExtractFrames(args) => crate::library::validate_frame_args(args).map(|_| ()),
+        _ => Ok(()),
+    }
+}
+
 /// Fails with the error the client should get, or lets the request run.
 pub(crate) async fn check(client: &Client, request: &Request, state: &State) -> Result<(), ErrorReply> {
     if state.private_mode() && (client.is_agent() || is_capture(request)) {
@@ -107,6 +118,8 @@ pub(crate) async fn check(client: &Client, request: &Request, state: &State) -> 
     }
 
     let Some(what) = approval_subject(client, request) else { return Ok(()) };
+    // Reject bad arguments before prompting so invalid requests never ask or get remembered.
+    validate_for_approval(request)?;
     let bus = state.opts.bus_address.clone();
     state
         .approvals

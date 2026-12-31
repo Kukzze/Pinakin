@@ -2,7 +2,7 @@
 
 Screenshots and screen recording for Linux on Wayland, written in Rust. AI agents such as Claude Code and Codex can use it over MCP to see the apps they build, without anyone pasting images.
 
-[![A 30-second tour of Pinakin: a coding agent that can't see the screen, a display and a region captured from the command line, Claude Code taking a screenshot over MCP, the approval prompt, private mode and the audit log.](media/pinakin-showcase.gif)](media/pinakin-showcase.mp4?raw=true)
+[![A 30-second tour of Pinakin: a coding agent that can't see the screen, an area dragged out with the capture bar and shown in the corner preview, a pen and a highlighter used on the screenshot, Claude Code taking a screenshot over MCP, the approval prompt, private mode and the audit log.](media/pinakin-showcase.gif)](media/pinakin-showcase.mp4?raw=true)
 
 > **0.2.0** adds a capture bar, a preview after each capture and drawing on screenshots. Pinakin has been used day to day only on niri, on Fedora 44. Hyprland and COSMIC are untested, and GNOME has had one short check. See [Known limits](#known-limits).
 
