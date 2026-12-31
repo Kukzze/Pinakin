@@ -55,7 +55,7 @@ struct ShotArgs {
     display: Option<String>,
 
     /// Capture a region in compositor coordinates.
-    #[arg(long, value_name = "X,Y,W,H", value_parser = parse_region)]
+    #[arg(long, value_name = "X,Y,W,H", allow_hyphen_values = true, value_parser = parse_region)]
     region: Option<Rect>,
 
     /// Image format (default from config, else png).
@@ -75,7 +75,7 @@ struct ToggleArgs {
     display: Option<String>,
 
     /// Record a region in compositor coordinates, inside one monitor.
-    #[arg(long, value_name = "X,Y,W,H", value_parser = parse_region)]
+    #[arg(long, value_name = "X,Y,W,H", allow_hyphen_values = true, value_parser = parse_region)]
     region: Option<Rect>,
 
     /// Frames per second, 1 to 120 (default from config, else 30).
@@ -190,16 +190,26 @@ async fn toggle(args: ToggleArgs, verbose: bool) -> ExitCode {
         Ok(dir) => dir,
         Err(e) => return fail("io", format!("resolving --dir: {e}")),
     };
-    let start =
-        Request::RecordStart(RecordArgs { display: args.display, region: args.region, fps: args.fps, dir });
-
-    let start = start.by(me());
-    let response = client::call_or_start(&socket, &start, || spawn_daemon(verbose), START_TIMEOUT).await;
-    let response = match response {
-        Ok(Response::Error(e)) if e.code == "already_recording" => {
+    // Check status first so stopping a recording does not log already_recording.
+    let response = match client::call(&socket, &Request::Status.by(me())).await {
+        Ok(Response::Ok(Reply::Status(s))) if !s.recordings.is_empty() => {
             client::call(&socket, &Request::RecordStop(StopArgs::default()).by(me())).await
         }
-        other => other,
+        _ => {
+            let start = Request::RecordStart(RecordArgs {
+                display: args.display,
+                region: args.region,
+                fps: args.fps,
+                dir,
+            })
+            .by(me());
+            match client::call_or_start(&socket, &start, || spawn_daemon(verbose), START_TIMEOUT).await {
+                Ok(Response::Error(e)) if e.code == "already_recording" => {
+                    client::call(&socket, &Request::RecordStop(StopArgs::default()).by(me())).await
+                }
+                other => other,
+            }
+        }
     };
     match response {
         Ok(Response::Ok(Reply::RecordingStarted(r))) => {
