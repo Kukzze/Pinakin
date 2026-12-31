@@ -66,6 +66,19 @@ The app isn't in the default build, so `cargo build` works without WebKitGTK. It
 
 When the app runs, it starts the daemon from the `pinakin` binary next to it. Build both (`cargo build -p pinakin-cli -p pinakin-app`) so the window and the daemon match.
 
+### The website
+
+The website's docs pages are made from `docs/`, so a change there shows on the site once it reaches `main`. To try the site, with Node.js 20.9 or later:
+
+```sh
+cd website
+npm ci
+npm run build    # the site, in website/out
+npm run serve    # at http://127.0.0.1:8000
+```
+
+`npm run dev` shows each change as you save. More in [website/README.md](../website/README.md).
+
 ### Fuzzing
 
 The daemon reads requests from a socket, and nothing in them may make it panic. `fuzz/` feeds random bytes to the code that reads and parses them. It needs [cargo-fuzz](https://rust-fuzz.github.io/book/cargo-fuzz.html), nightly Rust and Linux. Run it for ten minutes or more after you change `protocol.rs` or `read_request` in `server.rs`:
@@ -90,6 +103,7 @@ config/         example compositor binds and portal configs
 fuzz/           random requests for the daemon (see Fuzzing above)
 docs/           the guides, decisions.md (every design choice), releasing and the release checklist
 packaging/      install.sh, the rpm spec, PKGBUILD, .deb builder, systemd unit, release scripts
+website/        the website on GitHub Pages: a Next.js site with the home page, the downloads and the docs
 ```
 
 Everything goes through the daemon, which owns the portal sessions and recordings. The CLI, the MCP server and the app are its clients, over a user-only Unix socket (a named pipe on Windows). The app reads the output folders, the audit log and `config.toml` directly, so browsing doesn't fill the audit log.
