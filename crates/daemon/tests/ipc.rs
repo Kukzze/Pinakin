@@ -148,7 +148,7 @@ async fn the_daemon_answers_over_its_channel() {
     task.await.unwrap();
 }
 
-/// Someone else's pipe: nothing is sent, and no daemon is started (D124).
+/// Someone else's pipe: nothing is sent, and no daemon is started (D146).
 #[cfg(windows)]
 #[tokio::test]
 async fn a_pipe_of_another_user_is_refused() {
