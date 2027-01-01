@@ -7,6 +7,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+# The CLI turns it on, for options whose values are an enum of this crate.
+clap = { workspace = true, optional = true }
 tokio.workspace = true
 thiserror.workspace = true
 chrono.workspace = true
