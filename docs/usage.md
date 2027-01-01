@@ -98,3 +98,19 @@ audit_log_days     = 30           # 0 keeps the audit log forever
 ```
 
 The daemon reads the file on every request, so changes apply without a restart. Private mode itself is switched at runtime with `pinakin private`. What each privacy setting does: [privacy.md](privacy.md).
+
+### Library folders
+
+`[library] folders` chooses the folders that the Library may look in. The Library page isn't built yet, so nothing reads these folders so far. The Settings page doesn't show this setting: edit the file.
+
+```toml
+[library]
+folders = ["~/Pictures", "~/Videos", "~/Downloads"]
+```
+
+- **Without the setting,** Pinakin asks the system for your Pictures, Videos and Downloads folders, in that order. Their names follow your system, for example `~/Bilder` on a German desktop. On Linux they come from `~/.config/user-dirs.dirs`.
+- A default folder that doesn't exist is left out, and Pinakin doesn't create it. So is one that points at your home folder. If none is left, the list is empty.
+- **Your own list** replaces the defaults. Each entry starts with `~/` or is an absolute path; one that isn't makes the config invalid. A folder that doesn't exist yet stays in the list.
+- `folders = []` turns the Library off.
+
+A config file written before this setting existed still works, and gets the default folders.
