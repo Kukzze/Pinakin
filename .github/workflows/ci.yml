@@ -92,6 +92,22 @@ jobs:
       - name: Tests
         run: cargo test --workspace --locked
 
+  markdown-links:
+    name: Markdown links
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check Markdown links
+        uses: lycheeverse/lychee-action@v2.9.0
+        with:
+          args: >-
+            --offline
+            --include-fragments
+            --no-progress
+            README.md
+            docs/*.md
+
   # Capture is Linux-only for now (D113). This keeps the rest building and
   # tested on Windows and macOS: the config, the capture list, the daemon
   # over its named pipe or socket, and `unsupported_platform` for capture.
