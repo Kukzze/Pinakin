@@ -357,6 +357,65 @@ async fn latest_screenshots_are_newest_first() {
     h.stop().await;
 }
 
+/// Ordinary files in the capture folders, here also Library folders, are not
+/// captures, so no capture tool gives them to an agent.
+#[tokio::test(flavor = "multi_thread")]
+async fn capture_tools_leave_out_ordinary_files() {
+    let h = Harness::start().await;
+    // The daemon reads the config on every request.
+    let config = h.shots.parent().unwrap().join("config.toml");
+    let mut toml = std::fs::read_to_string(&config).unwrap();
+    toml += &format!("[library]\nfolders = ['{}', '{}']\n", h.shots.display(), h.videos.display());
+    std::fs::write(&config, toml).unwrap();
+
+    let mut shots = Vec::new();
+    for _ in 0..2 {
+        let r = h.call("screenshot", json!({})).await;
+        assert!(!is_error(&r), "{r:?}");
+        shots.push(texts(&r)[0]["id"].as_str().unwrap().to_owned());
+    }
+    let started = h.call("record_start", json!({"fps": 30})).await;
+    assert!(!is_error(&started), "{started:?}");
+    let recording = texts(&started)[0]["id"].as_str().unwrap().to_owned();
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    let saved = h.call("record_stop", json!({"id": recording})).await;
+    assert!(!is_error(&saved), "{saved:?}");
+    let saved = PathBuf::from(texts(&saved)[0]["path"].as_str().unwrap());
+
+    // Written last, so they are the newest files in their folders.
+    let photo = image::RgbImage::new(4, 3);
+    for name in ["holiday.png", "IMG_0001.jpg", "screenshot-of-my-bank.png"] {
+        photo.save(h.shots.join(name)).unwrap();
+    }
+    // A video that would give frames if it could be read.
+    let video = h.videos.join("holiday.mp4");
+    std::fs::copy(&saved, &video).unwrap();
+
+    let ids = |mut ids: Vec<String>| {
+        ids.sort();
+        ids
+    };
+    // The largest limit, so that no file is left out for lack of room.
+    let r = h.call("list_captures", json!({"limit": 200})).await;
+    assert!(!is_error(&r), "{r:?}");
+    let listed = texts(&r)[0]["captures"].as_array().unwrap().clone();
+    assert_eq!(
+        ids(listed.iter().map(|c| c["id"].as_str().unwrap().to_owned()).collect()),
+        ids(shots.iter().cloned().chain([recording]).collect())
+    );
+
+    let r = h.call("latest_screenshots", json!({"n": 10})).await;
+    assert!(!is_error(&r), "{r:?}");
+    assert_eq!(ids(texts(&r).iter().map(|t| t["id"].as_str().unwrap().to_owned()).collect()), ids(shots));
+
+    let r = h.call("extract_frames", json!({"path": video, "timestamps": [0]})).await;
+    assert_eq!(error_code(&r), "path_not_allowed");
+    assert!(images(&r).is_empty());
+    let r = h.call("extract_frames", json!({"path": saved, "timestamps": [0]})).await;
+    assert!(!is_error(&r), "{r:?}");
+    h.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn list_displays_is_flat() {
     let h = Harness::start().await;
