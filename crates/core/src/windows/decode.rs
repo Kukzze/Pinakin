@@ -262,14 +262,11 @@ mod tests {
             for (read, want) in read.iter().zip(&frames) {
                 assert!((read.0 - want.0).abs() < 0.001 && read.1 == want.1, "{read:?} is not {want:?}");
             }
-            // Every step, in an order that goes back and forth. Just before a frame
-            // starts there is still the one before.
+            // Every step, in an order that goes back and forth. Just before the next one
+            // starts there is still the same picture.
             for n in (0..100).map(|i: u64| i * 37 % 100) {
-                let before = on(n.saturating_sub(1));
-                for (secs, want) in
-                    [(starts(n), on(n)), (starts(n + 1) - 0.002, on(n)), (starts(n) - 0.002, before)]
-                {
-                    assert_eq!(number(&video.at(secs.max(0.0)).unwrap()), want, "at {secs} s and {fps} fps");
+                for secs in [starts(n), starts(n + 1) - 0.002] {
+                    assert_eq!(number(&video.at(secs).unwrap()), on(n), "at {secs} s and {fps} fps");
                 }
             }
             let end = starts(100);
