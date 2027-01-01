@@ -949,7 +949,8 @@ mod tests {
 
             let movie = watch(&cut);
             let end = movie.frames.last().unwrap().secs;
-            assert!((1.9..3.1).contains(&end), "{encoder}: kept {end} s");
+            // If the last frames before the cut came late, it's less than 2 s.
+            assert!((1.5..3.1).contains(&end), "{encoder}: kept {end} s");
             movie.frames.last().unwrap().check_bars(SIZE);
             let secs = watch(&path).secs.unwrap();
             assert!((secs - finished.duration_secs).abs() < 0.001, "{encoder}: {secs} s, {finished:?}");
