@@ -99,8 +99,7 @@ impl Approvals {
             return Ok(());
         }
         let (summary, body) = question(client, what, once);
-        let desktop = desktop().await?;
-        if !ask(&desktop, &summary, &body, self.timeout).await? {
+        if !ask(desktop, &summary, &body, self.timeout).await? {
             return Err(ErrorReply::new(
                 "consent_denied",
                 format!("the user did not allow {client} to {what}"),
@@ -240,7 +239,7 @@ fn nobody_answered(timeout: Duration) -> ErrorReply {
 /// Asks the user, and fails closed: there is no prompt here yet.
 #[cfg(not(any(target_os = "linux", windows)))]
 async fn ask(
-    _desktop: &Desktop,
+    _desktop: impl AsyncFnOnce() -> Result<Desktop, ErrorReply>,
     _summary: &str,
     _body: &str,
     _timeout: Duration,
@@ -251,7 +250,13 @@ async fn ask(
 /// Shows a notification with Allow and Deny, and waits for the answer.
 /// Dismissing it counts as Deny; no answer within `timeout` is an error.
 #[cfg(target_os = "linux")]
-async fn ask(desktop: &Desktop, summary: &str, body: &str, timeout: Duration) -> Result<bool, ErrorReply> {
+async fn ask(
+    desktop: impl AsyncFnOnce() -> Result<Desktop, ErrorReply>,
+    summary: &str,
+    body: &str,
+    timeout: Duration,
+) -> Result<bool, ErrorReply> {
+    let desktop = desktop().await?;
     let proxy = zbus::Proxy::new(desktop.bus(), BUS_NAME, PATH, INTERFACE).await.map_err(unavailable)?;
     let caps: Vec<String> = proxy.call("GetCapabilities", &()).await.map_err(unavailable)?;
     if !caps.iter().any(|c| c == "actions") {
@@ -319,6 +324,10 @@ async fn ask(desktop: &Desktop, summary: &str, body: &str, timeout: Duration) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The error when a client must be asked and there is no desktop to reach.
+    const ASKING_FAILS: &str =
+        if cfg!(any(target_os = "linux", windows)) { "no_session_bus" } else { "approval_unavailable" };
 
     #[tokio::test]
     async fn never_needs_no_bus() {
@@ -412,7 +421,7 @@ mod tests {
         assert!(a.is_remembered("codex"));
         let failing = async || Err(ErrorReply::new("no_session_bus", "none"));
         let err = a.require("claude-code", "look", AgentApproval::AskOnce, failing).await.unwrap_err();
-        assert_eq!(err.code, "no_session_bus", "a forgotten client must be asked");
+        assert_eq!(err.code, ASKING_FAILS, "a forgotten client must be asked");
     }
 
     #[tokio::test]
@@ -424,6 +433,6 @@ mod tests {
         assert!(!a.is_remembered("claude-code"));
         let failing = async || Err(ErrorReply::new("no_session_bus", "none"));
         let err = a.require("claude-code", "look", AgentApproval::AskOnce, failing).await.unwrap_err();
-        assert_eq!(err.code, "no_session_bus");
+        assert_eq!(err.code, ASKING_FAILS);
     }
 }
