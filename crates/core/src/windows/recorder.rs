@@ -286,7 +286,7 @@ impl Take {
         Ok(None)
     }
 
-    fn write(&self, n: u64) -> Result<()> {
+    fn write(&mut self, n: u64) -> Result<()> {
         let Some(picture) = &self.picture else { return Ok(()) };
         self.writer.write(&self.mf, picture, n).map_err(failed("encoding a frame"))
     }
@@ -331,7 +331,7 @@ impl Take {
         }
         let duration_secs = self.started.elapsed().as_secs_f64();
         let path = self.path.clone();
-        let result = self.writer.finish();
+        let result = self.writer.finish(&self.mf);
         let size_bytes = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         match result {
             Ok(()) => {
@@ -391,12 +391,37 @@ impl Pattern {
     }
 }
 
+/// Records a [`Pattern`] with these frames only, as if the PC had been too busy
+/// for the others.
+#[cfg(test)]
+pub(crate) fn record_frames(
+    path: &Path,
+    (width, height): (u32, u32),
+    fps: u32,
+    hardware: bool,
+    frames: &[u64],
+) {
+    let _com = Com::start().unwrap();
+    let mf = MediaFoundation::start().unwrap();
+    let gpu = Gpu::new(None, true).unwrap();
+    let mut writer = Writer::open(&mf, &gpu, path, (width, height), fps, hardware).unwrap();
+    let mut pattern = Pattern { width, height, left: None, drawn: 0 };
+    for &n in frames {
+        let texture = gpu.draw(&pattern.next().unwrap(), width, height).unwrap();
+        writer.write(&mf, &mf.surface_buffer(&texture).unwrap(), n).unwrap();
+    }
+    writer.finish(&mf).unwrap();
+}
+
 /// The encoder and the file.
 struct Writer {
     writer: IMFSinkWriter,
     stream: u32,
     fps: u32,
     encoder: String,
+    /// The last frame, with its picture. It is written when the next one comes,
+    /// because only then it is known how long it lasts.
+    last: Option<(u64, IMFMediaBuffer)>,
 }
 
 /// The most that H.264 level 5.2 allows, which is the highest that Windows' own
@@ -540,10 +565,22 @@ impl Writer {
         }
         // SAFETY: takes no pointers.
         unsafe { writer.BeginWriting()? };
-        Ok(Writer { writer, stream, fps, encoder: encoder.unwrap_or_else(|| "unknown".into()) })
+        let encoder = encoder.unwrap_or_else(|| "unknown".into());
+        Ok(Writer { writer, stream, fps, encoder, last: None })
     }
 
-    fn write(&self, mf: &MediaFoundation, picture: &IMFMediaBuffer, n: u64) -> Answer<()> {
+    /// Takes frame `n`, and writes the one before.
+    fn write(&mut self, mf: &MediaFoundation, picture: &IMFMediaBuffer, n: u64) -> Answer<()> {
+        match self.last.replace((n, picture.clone())) {
+            Some((before, picture)) => self.encode_frame(mf, &picture, before, n),
+            None => Ok(()),
+        }
+    }
+
+    /// Writes frame `n`, which lasts until frame `next`. Without that, a gap at
+    /// the end of a fragment would close, and every frame after it would be
+    /// early.
+    fn encode_frame(&self, mf: &MediaFoundation, picture: &IMFMediaBuffer, n: u64, next: u64) -> Answer<()> {
         let sample = mf.sample()?;
         let at = starts_at(n, self.fps);
         // SAFETY: takes no pointers of ours, and the sample keeps the picture.
@@ -551,13 +588,18 @@ impl Writer {
         // SAFETY: takes no pointers.
         unsafe { sample.SetSampleTime(at)? };
         // SAFETY: the same.
-        unsafe { sample.SetSampleDuration(starts_at(n + 1, self.fps) - at)? };
+        unsafe { sample.SetSampleDuration(starts_at(next, self.fps) - at)? };
         // SAFETY: the sink writer keeps the sample as long as it needs it.
         unsafe { self.writer.WriteSample(self.stream, &sample) }
     }
 
     /// Encodes what is left, writes the end of the file and closes it.
-    fn finish(self) -> Answer<()> {
+    fn finish(mut self, mf: &MediaFoundation) -> Answer<()> {
+        if let Some((n, picture)) = self.last.take() {
+            let written = self.encode_frame(mf, &picture, n, n + 1);
+            // The others are still good.
+            let _ = written.inspect_err(|e| tracing::warn!(error = %e, "the last frame is missing"));
+        }
         // SAFETY: takes no pointers.
         unsafe { self.writer.Finalize() }
     }
@@ -849,35 +891,28 @@ mod tests {
         }
     }
 
-    /// Nothing fills the gap, and nothing moves up to close it.
+    /// Nothing fills a gap, and nothing moves up to close it: inside of a
+    /// fragment, over the end of one every second, and before the last frame.
     #[test]
     fn a_late_frame_keeps_its_time() {
         if no_media_foundation() {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
+        let gaps = [3..5, 28..33, 57..64, 85..90, 95..99];
+        let frames: Vec<u64> = (0..100).filter(|n| !gaps.iter().any(|gap| gap.contains(n))).collect();
         for hardware in [true, false] {
             let path = tmp.path().join(format!("{hardware}.mp4"));
-            {
-                let _com = Com::start().unwrap();
-                let mf = MediaFoundation::start().unwrap();
-                let gpu = Gpu::new(None, true).unwrap();
-                let writer = Writer::open(&mf, &gpu, &path, SIZE, 30, hardware).unwrap();
-                let mut pattern = Pattern { width: SIZE.0, height: SIZE.1, left: None, drawn: 0 };
-                for n in [0, 1, 2, 45, 46] {
-                    let texture = gpu.draw(&pattern.next().unwrap(), SIZE.0, SIZE.1).unwrap();
-                    writer.write(&mf, &mf.surface_buffer(&texture).unwrap(), n).unwrap();
-                }
-                writer.finish().unwrap();
-            }
+            record_frames(&path, SIZE, 30, hardware, &frames);
             let movie = watch(&path);
             let seen: Vec<_> = movie.frames.iter().map(|f| (f.number(SIZE.0), f.secs * 30.0)).collect();
-            let want = [(0, 0.0), (1, 1.0), (2, 2.0), (3, 45.0), (4, 46.0)];
-            assert_eq!(seen.len(), want.len(), "{seen:?}");
-            for (seen, want) in seen.iter().zip(want) {
-                assert!(seen.0 == want.0 && (seen.1 - want.1).abs() < 0.01, "{seen:?} is not {want:?}");
+            assert_eq!(seen.len(), frames.len(), "{seen:?}");
+            for (n, (seen, &want)) in (0..).zip(seen.iter().zip(&frames)) {
+                let number = n % (SIZE.0 / Pattern::BLOCK);
+                let near = (seen.1 - want as f64).abs() < 0.01;
+                assert!(seen.0 == number && near, "{seen:?} is not ({number}, {want})");
             }
-            assert!((movie.secs.unwrap() - 47.0 / 30.0).abs() < 0.01, "{:?} s", movie.secs);
+            assert!((movie.secs.unwrap() - 100.0 / 30.0).abs() < 0.01, "{:?} s", movie.secs);
         }
     }
 
