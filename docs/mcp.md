@@ -54,7 +54,7 @@ client's own documentation.
   `agent_full_display = true`. A good first call is `list_displays`.
 - Images sent to the agent are scaled to at most 1920 px on the longer
   edge. The saved files keep their full size.
-- `extract_frames` only reads recordings in Pinakin's video folder.
+- `extract_frames` only reads recordings in Pinakin's video folder: the `pinakin-*.mp4` files that `list_captures` lists. Other videos there are refused.
 - Errors come back as JSON with a code, such as
   `{"error": {"code": "scope_denied", "message": "..."}}`.
 
