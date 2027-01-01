@@ -55,6 +55,26 @@ The tray icon is grey when idle, red while recording, and violet in private mode
 
 Keybinds for each compositor: [compositors.md](compositors.md).
 
+## Shell completions
+
+`pinakin completions SHELL` prints a script that completes commands and options with Tab. Save it where your shell looks for it, and open a new shell:
+
+```sh
+# bash (needs the bash-completion package)
+mkdir -p ~/.local/share/bash-completion/completions
+pinakin completions bash > ~/.local/share/bash-completion/completions/pinakin
+
+# fish
+mkdir -p ~/.config/fish/completions
+pinakin completions fish > ~/.config/fish/completions/pinakin.fish
+
+# zsh: any folder in $fpath will do
+mkdir -p ~/.zfunc
+pinakin completions zsh > ~/.zfunc/_pinakin
+```
+
+For zsh, `~/.zshrc` must add that folder before it calls `compinit`: `fpath=(~/.zfunc $fpath)`. In PowerShell, put `pinakin completions powershell | Out-String | Invoke-Expression` into your profile. After an update, run the command again.
+
 ## Configuration
 
 Settings live in `~/.config/pinakin/config.toml`. The app's Settings page edits the same file.
