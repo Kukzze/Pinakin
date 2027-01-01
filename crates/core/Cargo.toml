@@ -17,6 +17,10 @@ toml.workspace = true
 image.workspace = true
 tracing.workspace = true
 
+# The region maths, in tests/geometry.rs.
+[dev-dependencies.proptest]
+workspace = true
+
 # Capture on Linux: the desktop portal over D-Bus, the monitor layout from
 # Wayland, and recording with GStreamer and PipeWire. Other systems build
 # without them, and capture there answers `unsupported_platform` (D113).
