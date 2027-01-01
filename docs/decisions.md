@@ -377,8 +377,8 @@ Error codes people are likely to meet (a cancelled or refused share dialog, a mi
 
 Built on 2026-12-23 from the user's M7 brief, which settled four things up front: the licence is `MIT OR Apache-2.0`; packages come in the order .rpm, PKGBUILD, .deb; GStreamer and x264 are never bundled; and openh264enc is the last encoder fallback if it works in the pipeline. Package names below were checked in each distro's repositories on 2026-12-23, in containers: Fedora 44, openSUSE Tumbleweed and Leap 16.0, Arch, Debian 13, Ubuntu 24.04 and 26.04. RPM Fusion and Packman were checked by adding them to a container.
 
-### D86. CI checks formatting, clippy and every test
-`.github/workflows/ci.yml` runs on every pull request and every push to `main`, on Ubuntu 24.04: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and `cargo test --workspace --locked`, the app included. The tests already needed only a private D-Bus, GStreamer's test pattern and ffprobe, so the runner installs `dbus-daemon`, `ffmpeg`, the GStreamer plugin sets and the WebKitGTK headers.
+### D86. CI checks formatting, clippy, the API docs and every test
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`, on Ubuntu 24.04: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo doc --workspace --no-deps --locked` with `RUSTDOCFLAGS="-D warnings"`, and `cargo test --workspace --locked`, the app included. The tests already needed only a private D-Bus, GStreamer's test pattern and ffprobe, so the runner installs `dbus-daemon`, `ffmpeg`, the GStreamer plugin sets and the WebKitGTK headers.
 
 The code had never been run through rustfmt: the defaults would have changed 567 places. `rustfmt.toml` uses the settings that changed the least of the ones tried (`max_width = 110`, `use_small_heuristics = "Max"`: 181 places), and that reformat is its own commit with no code changes.
 
@@ -549,7 +549,7 @@ On Fedora 44 with niri, with one 1920×1080 monitor at scale 1, on 2026-12-23, a
 `.github/workflows/release.yml` runs on tags matching `v*`. Its jobs, in order:
 
 1. `version` runs `packaging/check-version.sh` with the tag (D101).
-2. `ci` and `packages` call `ci.yml` and `packages.yml`, which gained a `workflow_call` trigger, so a release runs exactly the checks a pull request runs: formatting, clippy, every test, and every package build and install test.
+2. `ci` and `packages` call `ci.yml` and `packages.yml`, which gained a `workflow_call` trigger, so a release runs exactly the checks a pull request runs: formatting, clippy, the API docs, every test, and every package build and install test.
 3. `assemble` runs only if all of those pass. It collects the files from the run's artifacts, checks them, writes `SHA256SUMS` and the notes (`packaging/release/assemble.sh`; D102, D105, D106), and keeps them as the artifact `release-vVERSION`.
 4. `attest` makes a build attestation for every file (D105).
 5. `release` uploads the files to a new **draft** release with `gh release create --draft --verify-tag`. A person reviews and publishes it (`docs/releasing.md`).

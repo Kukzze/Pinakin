@@ -1,7 +1,8 @@
 # Checks every pull request and every push to main (D86): formatting,
-# clippy with warnings as errors, and the whole test suite, the desktop app
-# included. The tests use a mock portal on a private D-Bus, a GStreamer
-# test pattern instead of a screen, and ffprobe to check recordings (R15).
+# clippy and the API docs with warnings as errors, and the whole test
+# suite, the desktop app included. The tests use a mock portal on a private
+# D-Bus, a GStreamer test pattern instead of a screen, and ffprobe to check
+# recordings (R15).
 # Windows and macOS build the CLI, the daemon and the MCP server, and run
 # the tests that need no portal (D113). The release workflow calls it too
 # (D100).
@@ -76,6 +77,11 @@ jobs:
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: API docs
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --no-deps --locked
 
       - name: Tests
         run: cargo test --workspace --locked
