@@ -410,6 +410,11 @@ const MAX_BLOCKS_PER_SEC: u32 = 2_073_600;
 /// The longest side of a video, for most encoders.
 const MAX_SIDE: u32 = 4096;
 
+/// The shortest side of a video for the GPU's encoder. NVIDIA's takes nothing
+/// below 146x50 pixels. The sink writer then finds another one for the GPU,
+/// which starts and can't finish the file.
+const MIN_HARDWARE_SIDE: u32 = 256;
+
 /// The size for a video of `width`x`height`: smaller if it has more pixels than
 /// level 5.2 allows.
 fn fit(width: u32, height: u32, fps: u32) -> (u32, u32) {
@@ -427,7 +432,8 @@ fn fit(width: u32, height: u32, fps: u32) -> (u32, u32) {
 
 impl Writer {
     /// Creates the file and an encoder for it: the GPU's, or else Windows' own.
-    /// A video that is too big for them is scaled down.
+    /// A video that is too big for them is scaled down, and a small one goes to
+    /// Windows' own at once.
     fn open(
         mf: &MediaFoundation,
         gpu: &Gpu,
@@ -439,6 +445,7 @@ impl Writer {
         let manager = gpu.has_video().then(|| mf.device_manager(&gpu.device)).transpose();
         let manager = manager.map_err(failed("handing the GPU to the encoder"))?;
         let fitting = fit(size.0, size.1, fps);
+        let hardware = hardware && size.0.min(size.1) >= MIN_HARDWARE_SIDE;
         let mut last = None;
         let mut ways = vec![(size, hardware), (fitting, hardware), (fitting, false)];
         ways.dedup();
@@ -989,6 +996,23 @@ mod tests {
         let y = |x, y| frame.at(x, y)[0];
         assert!(y(64, 8) > 55.0 && y(64, 11) < 50.0, "{} above, {} below", y(64, 8), y(64, 11));
         assert!(y(127, 60) < 80.0 && y(130, 60) > 180.0, "{} left, {} right", y(127, 60), y(130, 60));
+    }
+
+    /// Down to the smallest region that the daemon allows.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_small_region_is_recorded_too() {
+        if no_media_foundation() {
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        for size in [(48, 48), (144, 144), (400, 48), (48, 400), (256, 256)] {
+            let path = tmp.path().join(format!("{}x{}.mp4", size.0, size.1));
+            let recorder = Recorder::start_with(options(&path, size, Some(3)), ALL).unwrap();
+            let encoder = recorder.encoder().to_owned();
+            recorder.run(forever()).await.unwrap_or_else(|e| panic!("{size:?} with {encoder}: {e}"));
+            let movie = watch(&path);
+            assert_eq!((movie.size, movie.frames.len()), (size, 3), "{encoder}");
+        }
     }
 
     /// No encoder that was tried takes 5120x2880, so it is scaled down.
