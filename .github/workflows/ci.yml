@@ -56,6 +56,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: ShellCheck
+        shell: bash
+        run: |
+          shellcheck --version
+          git ls-files -z '*.sh' | xargs -0 shellcheck -S warning
+
       - name: Install system packages
         run: |
           sudo apt-get update -q
