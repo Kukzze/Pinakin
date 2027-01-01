@@ -87,6 +87,7 @@ npm run serve    # at http://127.0.0.1:8000
 ```
 crates/core     capture, portals, encoding, paths (Linux-only parts are cfg-gated; stubs in src/unsupported/)
 crates/daemon   state, IPC server (transport.rs: socket or Windows named pipe), consent, audit log
+crates/library  finds the photos and videos of the Library
 crates/mcp      MCP server and its tools
 crates/cli      the pinakin command
 app/src-tauri   the desktop app's Rust side (commands, tray, live updates)

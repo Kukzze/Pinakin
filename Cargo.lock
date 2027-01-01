@@ -2833,6 +2833,7 @@ dependencies = [
  "image",
  "pinakin-core",
  "pinakin-daemon",
+ "pinakin-library",
  "serde",
  "serde_json",
  "tauri",
@@ -2913,6 +2914,13 @@ dependencies = [
  "tokio",
  "tracing",
  "zbus",
+]
+
+[[package]]
+name = "pinakin-library"
+version = "0.2.0"
+dependencies = [
+ "tempfile",
 ]
 
 [[package]]

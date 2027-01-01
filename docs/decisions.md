@@ -852,6 +852,17 @@ The user asked for a website where people can download Pinakin and share it, wit
 
 **`extract_frames`** took any file anywhere under the video folder, so an agent could read a video that wasn't a capture, such as one of the user's own in a folder that is also in the Library. It now takes only what `list_captures` lists as a recording: a `pinakin-*.mp4` directly in the video folder, after links are resolved. A recording the user renames is refused.
 
+### D139. How the Library is scanned
+**A crate of its own.** `crates/library` uses the standard library only, so it builds and tests without Tauri or WebKit. It takes the list of folders, not the config. It owns the one list of file types (`kind_of`), which `library_file` (D138) uses too.
+
+**The walk** reads names and metadata, and opens no file. Below a chosen folder it leaves out hidden folders, `node_modules`, `target` and every symbolic link. Links to folders could lead outside or in circles; a link to a file is either refused by `library_file` or a second name for a file elsewhere. A chosen folder itself may be a link, or have a skipped name.
+
+**Overlapping folders.** Chosen folders are resolved first, and each folder is read once however it is reached, so no file is listed twice. Two hard links are two files.
+
+**Pages** are slices of one sorted result, so turning a page doesn't walk the disk again. By date is newest first; by folder is the folder, then newest first. The path breaks ties.
+
+**Problems** (a folder that can't be read, or isn't there) are collected with their paths, and the scan goes on.
+
 ## Open issues
 
 - **O1. Hyprland is unchecked (R11).** `pinakin shot` has been checked on niri only. The user will check Hyprland after setting up dual boot, around 2026-12-18 to 2026-12-19. Each milestone also needs COSMIC.
