@@ -7,12 +7,13 @@ use std::{ptr, slice};
 use image::RgbImage;
 use windows::Win32::Foundation::E_UNEXPECTED;
 use windows::Win32::Media::MediaFoundation::{
-    IMFSample, IMFSourceReader, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE,
-    MF_PD_DURATION, MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, MF_SOURCE_READER_FIRST_VIDEO_STREAM,
-    MF_SOURCE_READER_MEDIASOURCE, MF_SOURCE_READERF_ENDOFSTREAM, MFMediaType_Video, MFVideoFormat_RGB32,
+    IMFSample, IMFSourceReader, IMFSourceReaderEx, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE,
+    MF_MT_SUBTYPE, MF_PD_DURATION, MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING,
+    MF_SOURCE_READER_FIRST_VIDEO_STREAM, MF_SOURCE_READER_MEDIASOURCE, MF_SOURCE_READERF_ENDOFSTREAM,
+    MF_XVP_DISABLE_FRC, MFMediaType_Video, MFT_CATEGORY_VIDEO_PROCESSOR, MFVideoFormat_RGB32,
 };
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
-use windows::core::GUID;
+use windows::core::{GUID, Interface};
 
 use crate::error::{Error, Result};
 use crate::frames::outside;
@@ -58,6 +59,7 @@ impl Video {
             // SAFETY: the pointers are to objects of ours.
             unsafe {
                 reader.SetCurrentMediaType(STREAM, None, &rgb)?;
+                keep_the_gaps(&reader)?;
                 let whole = MF_SOURCE_READER_MEDIASOURCE.0 as u32;
                 let length = reader.GetPresentationAttribute(whole, &MF_PD_DURATION);
                 let length = length.ok().and_then(|length| i64::try_from(&length).ok());
@@ -159,6 +161,24 @@ impl Video {
     }
 }
 
+/// Where frames are missing, the step that makes RGB would fill the gap with
+/// frames of its own, and which ones depends on where the reading began.
+fn keep_the_gaps(reader: &IMFSourceReader) -> Answer<()> {
+    let reader: IMFSourceReaderEx = reader.cast()?;
+    for step in 0.. {
+        let (mut kind, mut transform) = (GUID::zeroed(), None);
+        // SAFETY: both pointers are to variables of ours. Past the last one it
+        // fails.
+        let found = unsafe { reader.GetTransformForStream(STREAM, step, Some(&mut kind), &mut transform) };
+        let Some(transform) = transform.filter(|_| found.is_ok()) else { break };
+        if kind == MFT_CATEGORY_VIDEO_PROCESSOR {
+            // SAFETY: takes no pointers of ours.
+            set(&unsafe { transform.GetAttributes()? }, [(MF_XVP_DISABLE_FRC, Value::Number(1))])?;
+        }
+    }
+    Ok(())
+}
+
 fn media(e: Error) -> Error {
     match e {
         Error::EncoderUnavailable(why) | Error::RecordingFailed(why) => Error::Media(why),
@@ -173,7 +193,7 @@ mod tests {
 
     use super::*;
     use crate::frames::extract;
-    use crate::recorder::{Pattern, Recorder};
+    use crate::recorder::{Pattern, Recorder, record_frames};
     use crate::video::{RecordOptions, Source};
 
     const SIZE: (u32, u32) = (640, 360);
@@ -198,8 +218,7 @@ mod tests {
         lit[0]
     }
 
-    /// When each frame starts and which picture it is, one after the other. If
-    /// the machine was busy, some are later than they should be.
+    /// When each frame starts and which picture it is, one after the other.
     fn all(video: &Video) -> Vec<(i64, u32)> {
         video.go_to(0).unwrap();
         let mut frames = Vec::new();
@@ -218,36 +237,44 @@ mod tests {
         }
     }
 
-    #[tokio::test(flavor = "multi_thread")]
-    async fn the_frame_that_is_shown_at_a_time() {
+    /// Also where the PC was too busy for some frames: then the one before stays
+    /// on. The gaps are not the same on two machines, so they are given here.
+    #[test]
+    fn the_frame_that_is_shown_at_a_time() {
         if no_media_foundation() {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
-        for fps in [30, 24] {
+        let gaps = [3..4, 7..9, 31..38, 59..61, 90..91, 92..93, 94..98];
+        let written: Vec<u64> = (0..100).filter(|n| !gaps.iter().any(|gap| gap.contains(n))).collect();
+        for (fps, hardware) in [(30, true), (24, false)] {
             let path = tmp.path().join(format!("100% #{fps}.mp4"));
-            record(&path, SIZE, fps, 100).await;
+            record_frames(&path, SIZE, fps, hardware, &written);
             // As the daemon has it, with `\\?\` in front.
             let video = Video::open(&path.canonicalize().unwrap()).unwrap();
-            let frames = all(&video);
-            // Not always 100. On a busy machine some come late, and then Windows shows a
-            // picture again to fill the gap. Or the encoder leaves out the last ones.
-            let last = frames.len() - 1;
-            assert!(last > 62, "only {} frames", frames.len());
-            let end = video.length.unwrap();
-            // In any order. Just before a frame starts there is still the one before.
-            for n in [0, 1, 37, last, 2, 60, 59, 61, last - 1] {
-                let (start, picture) = frames[n];
-                let next = frames.get(n + 1).map_or(end, |next| next.0);
-                let before = frames[n.saturating_sub(1)].1;
-                for (time, want) in [(start, picture), (next - 20_000, picture), (start - 20_000, before)] {
-                    let secs = time.max(0) as f64 / SECOND;
-                    assert_eq!(number(&video.at(secs).unwrap()), want, "at {secs} s and {fps} fps");
+            let blocks = (SIZE.0 / Pattern::BLOCK) as usize;
+            let on = |n: u64| ((written.partition_point(|&w| w <= n) - 1) % blocks) as u32;
+            let starts = |n: u64| n as f64 / f64::from(fps);
+            let frames: Vec<_> = written.iter().map(|&n| (starts(n), on(n))).collect();
+            let read: Vec<_> =
+                all(&video).iter().map(|&(start, number)| (start as f64 / SECOND, number)).collect();
+            assert_eq!(read.len(), frames.len(), "{read:?}");
+            for (read, want) in read.iter().zip(&frames) {
+                assert!((read.0 - want.0).abs() < 0.001 && read.1 == want.1, "{read:?} is not {want:?}");
+            }
+            // Every step, in an order that goes back and forth. Just before a frame
+            // starts there is still the one before.
+            for n in (0..100).map(|i: u64| i * 37 % 100) {
+                let before = on(n.saturating_sub(1));
+                for (secs, want) in
+                    [(starts(n), on(n)), (starts(n + 1) - 0.002, on(n)), (starts(n) - 0.002, before)]
+                {
+                    assert_eq!(number(&video.at(secs.max(0.0)).unwrap()), want, "at {secs} s and {fps} fps");
                 }
             }
-            let end = end as f64 / SECOND;
+            let end = starts(100);
             for secs in [end, end + 0.0004] {
-                assert_eq!(number(&video.at(secs).unwrap()), frames[last].1, "at the very end");
+                assert_eq!(number(&video.at(secs).unwrap()), on(99), "at the very end");
             }
             for secs in [end + 0.01, -0.01, f64::NAN, f64::INFINITY] {
                 let e = video.at(secs).unwrap_err();
@@ -284,14 +311,14 @@ mod tests {
 
     /// On a busy PC the encoder can leave out the last frames. The video still
     /// says how long it was recorded.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn the_last_frame_stays_until_the_end() {
+    #[test]
+    fn the_last_frame_stays_until_the_end() {
         if no_media_foundation() {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("busy.mp4");
-        record(&path, SIZE, 30, 45).await;
+        record_frames(&path, SIZE, 30, true, &(0..45).collect::<Vec<_>>());
         let mut bytes = fs::read(&path).unwrap();
         // The movie header has two dates, the units in a second and the length.
         let header = bytes.windows(4).position(|kind| kind == b"mvhd").unwrap();
@@ -301,9 +328,8 @@ mod tests {
 
         let video = Video::open(&path).unwrap();
         assert_eq!(video.length, Some(50_000_000));
-        let last = all(&video).last().unwrap().1;
-        for secs in [1.6, 3.2, 5.0] {
-            assert_eq!(number(&video.at(secs).unwrap()), last, "at {secs} s");
+        for (secs, want) in [(1.45, 43), (1.6, 44), (3.2, 44), (5.0, 44)] {
+            assert_eq!(number(&video.at(secs).unwrap()), want % (SIZE.0 / Pattern::BLOCK), "at {secs} s");
         }
     }
 
@@ -339,12 +365,14 @@ mod tests {
         for secs in [0.0, 1.51, 0.34, 1.75] {
             assert_eq!(number(&video.at(secs).unwrap()), number(&whole.at(secs).unwrap()), "at {secs} s");
         }
-        // Two of the fragments are whole, and nothing comes after the last frame.
+        // Two of the fragments are whole, and nothing comes after the last frame. It
+        // lasts until the one that is missing here.
         let frames = all(&video);
         let (last, picture) = *frames.last().unwrap();
-        assert!(last >= 19_000_000, "only up to {last}");
+        assert!(last >= 15_000_000, "only up to {last}");
         assert_eq!(number(&video.at(last as f64 / SECOND).unwrap()), picture);
-        for secs in [last as f64 / SECOND + 0.05, 6.0, 1000.0] {
+        let end = all(&whole).iter().find(|frame| frame.0 > last).unwrap().0;
+        for secs in [end as f64 / SECOND + 0.02, 6.0, 1000.0] {
             let e = video.at(secs).unwrap_err();
             assert_eq!(e.code(), "invalid_timestamp", "{e}");
         }
