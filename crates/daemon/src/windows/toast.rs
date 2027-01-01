@@ -88,11 +88,12 @@ fn answer(event: Event) -> Option<Result<bool, ErrorReply>> {
 /// Shows a toast with Allow and Deny, and waits for the answer. Closing it
 /// counts as Deny; no answer within `timeout` is an error.
 pub(super) async fn ask(
-    _desktop: &Desktop,
+    desktop: impl AsyncFnOnce() -> Result<Desktop, ErrorReply>,
     summary: &str,
     body: &str,
     timeout: Duration,
 ) -> Result<bool, ErrorReply> {
+    desktop().await?;
     let (send, events) = mpsc::unbounded_channel();
     let (summary, body) = (summary.to_owned(), body.to_owned());
     // The first call loads Windows' notification code, which takes a moment.
