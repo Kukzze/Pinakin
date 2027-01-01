@@ -64,7 +64,7 @@ To build from the tarball of the last commit, as CI does, run `packaging/make-so
 
 The install test can't check screen capture: a container has no compositor. Capture is checked by hand, with [release-checklist.md](release-checklist.md).
 
-The app isn't in the default build, so `cargo build` works without WebKitGTK. It needs Rust 1.92 or later; the other crates need 1.89.
+The app isn't in the default build, so `cargo build` works without WebKitGTK. Everything needs Rust 1.92 or later.
 
 When the app runs, it starts the daemon from the `pinakin` binary next to it. Build both (`cargo build -p pinakin-cli -p pinakin-app`) so the window and the daemon match.
 
