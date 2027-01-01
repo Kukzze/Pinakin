@@ -46,6 +46,8 @@ cargo fmt --all                 # format; settings in rustfmt.toml
 
 CI runs `cargo fmt --all --check`, the clippy line above and `cargo test --workspace` on every pull request, on Ubuntu 24.04. It also uploads test builds of the `pinakin` CLI for Windows and macOS. These builds are unsigned test builds, not releases. Download them from the workflow run's artifacts if you want to try Pinakin on those systems. On macOS, run `chmod +x pinakin` after you download the build. Screen capture is not supported on Windows or macOS yet; those commands return `unsupported_platform`.
 
+A new crate needs a licence that `deny.toml` allows. CI checks that and known security advisories with [cargo-deny](https://embarkstudios.github.io/cargo-deny/); to run it yourself, `cargo install --locked cargo-deny` and `cargo deny check`. The policy is in [decisions.md](decisions.md), D135.
+
 ### Packages
 
 CI also makes the source tarball, builds every package from it (an rpm for each Fedora and openSUSE release, the Arch package, and a .deb for each Debian and Ubuntu release), and installs each one in a clean container of the release it is for. You can run the same scripts with podman (or docker). Without a third argument, `build-package.sh` builds from your working tree, uncommitted changes included:

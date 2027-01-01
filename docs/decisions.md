@@ -385,6 +385,16 @@ The code had never been run through rustfmt: the defaults would have changed 567
 ### D87. Licence: MIT OR Apache-2.0
 `LICENSE-MIT` and `LICENSE-APACHE` are at the root, and every `Cargo.toml` sets `license = "MIT OR Apache-2.0"` through the workspace. The copyright line names "The Pinakin contributors", so it needs no change as people join. The Apache text is the one most Rust crates ship (the terms, without the appendix).
 
+### D135. What a crate has to be like to get in
+The packages don't bundle GStreamer or encoders, but every Rust crate is compiled in. `cargo deny check` runs in CI and reads `deny.toml`:
+
+- **Licences.** The ones on the list are permissive, so they fit `MIT OR Apache-2.0`. MPL-2.0 covers only a crate's own files, whose source has to stay available. For an unchanged crate that is crates.io, so it is allowed, but for each crate by name. GPL, LGPL and AGPL crates don't get in, unless they offer one of the listed licences as well.
+- **Advisories.** A known flaw, an unmaintained crate or a yanked version stops the build. The first answer is `cargo update -p CRATE`. If there is no fixed version, the advisory goes into `ignore` with its ID, the reason, and what would let us remove it.
+- **Two versions of one crate** are only a warning: most of them come from Tauri and the `windows` crates, and we can't choose them.
+- **Sources.** Crates come from crates.io only.
+
+An advisory can stop a pull request that has nothing to do with it. That is on purpose: then `main` has the problem too, and a small pull request for it goes first.
+
 ### D88. OpenH264 is the last encoder fallback
 The order is now `vah264enc`, `vah264lpenc`, `x264enc`, `openh264enc`. OpenH264 was checked in the recorder's own pipeline before it was added: a 1080p test pattern at 30 fps encoded in real time, and the MP4 played back at the right frame count. A new test records 2 s through `Recorder` with it and checks the file with ffprobe; it skips itself where openh264enc isn't installed.
 

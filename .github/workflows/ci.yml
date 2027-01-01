@@ -100,3 +100,12 @@ jobs:
             target/release/pinakin.exe
           if-no-files-found: error
           retention-days: 14
+
+  # The licences and known problems of the crates in Cargo.lock (D135).
+  crates:
+    name: crate licences and advisories
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: EmbarkStudios/cargo-deny-action@v2
